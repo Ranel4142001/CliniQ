@@ -13,7 +13,8 @@ export type SignInResult =
 /** What an emailed or shared sign-in link delivers to the create-password page. */
 export type LinkProof =
   | { accessToken: string; refreshToken: string }
-  | { tokenHash: string; type: "invite" | "recovery" | "signup" | "magiclink" | "email" };
+  | { tokenHash: string; type: "invite" | "recovery" | "signup" | "magiclink" | "email" }
+  | { inviteToken: string };
 
 /** Authentication operations, independent of the provider used to perform them. */
 export interface IdentityProviderPort {
@@ -29,24 +30,22 @@ export interface IdentityProviderPort {
   }): Promise<{ identity: AuthIdentity; hasSession: boolean } | null>;
   signOut(): Promise<void>;
   /**
-   * Invites a user by email (admin action): creates the identity without a password and
-   * emails a link to set one. When the email cannot be sent the identity is still created
-   * (`emailSent: false`), so the admin can share a setup link instead.
+   * Invites a user (admin action): creates the identity without a password and marks the
+   * invitation pending. Sends no email: the admin sends the invitation link (see issueInviteLink).
    */
   inviteUser(input: {
     email: string;
     fullName: string;
-    redirectTo: string;
-  }): Promise<
-    | { ok: true; identityId: string; emailSent: boolean }
-    | { ok: false; reason: "email_taken" | "failed" }
-  >;
+  }): Promise<{ ok: true; identityId: string } | { ok: false; reason: "email_taken" | "failed" }>;
   /**
-   * A one-time link straight to `pagePath` (our create-password page) carrying a one-time
-   * code in the URL fragment. It does not pass through the provider's redirect, so it works
-   * whatever the provider's site URL is set to. Null on failure.
+   * Issues a single-use invitation link straight to `pagePath` (our create-password page),
+   * valid until `expiresAt`. Issuing a new one cancels the previous link. Null on failure.
    */
-  createSetupLink(email: string, pagePath: string): Promise<string | null>;
+  issueInviteLink(input: {
+    identityId: string;
+    pagePath: string;
+    expiresAt: Date;
+  }): Promise<string | null>;
   /**
    * Starts a session from what a link delivers: either the tokens of a provider-sent link,
    * or the one-time code of a setup link. Null when they are invalid or already used.
@@ -54,8 +53,11 @@ export interface IdentityProviderPort {
   startSessionFromLink(proof: LinkProof): Promise<AuthIdentity | null>;
   /** How the current session was signed in (e.g. "password", "invite", "recovery") and when. */
   getSessionSignInMethods(): Promise<Array<{ method: string; at: number }>>;
-  /** Of the given identities, those invited who have not yet created their password. */
-  findPendingInvites(identityIds: string[]): Promise<Set<string>>;
+  /**
+   * Of the given identities, those invited who have not yet created their password, with
+   * when their current invitation link expires (null: no valid link was ever issued).
+   */
+  findPendingInvites(identityIds: string[]): Promise<Map<string, { linkExpiresAt: Date | null }>>;
   /** Whether the identity still exists at the provider (it may have been deleted). */
   identityExists(identityId: string): Promise<boolean>;
   /** Checks a password without starting or changing any session. */

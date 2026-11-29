@@ -42,17 +42,20 @@ function takeLinkParams() {
     window.history.replaceState(null, "", window.location.pathname);
   }
   const type = fragment.get("type");
+  const inviteToken = fragment.get("invite");
   const tokenHash = fragment.get("token_hash");
   const accessToken = fragment.get("access_token");
   const refreshToken = fragment.get("refresh_token");
   return {
     type,
     error: fragment.get("error_description") ?? query.get("error_description"),
-    proof: tokenHash
-      ? { tokenHash, type: type ?? "recovery" }
-      : accessToken && refreshToken
-        ? { accessToken, refreshToken }
-        : null,
+    proof: inviteToken
+      ? { inviteToken }
+      : tokenHash
+        ? { tokenHash, type: type ?? "recovery" }
+        : accessToken && refreshToken
+          ? { accessToken, refreshToken }
+          : null,
   };
 }
 

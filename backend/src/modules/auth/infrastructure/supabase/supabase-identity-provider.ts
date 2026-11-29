@@ -1,3 +1,4 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createClient as createSupabaseClient, type User } from "@supabase/supabase-js";
 import { getEnv } from "@backend/shared/infrastructure/config/env";
 import { createClient } from "./server-client";
@@ -16,8 +17,44 @@ function toIdentity(user: User): AuthIdentity {
   };
 }
 
-/** Marks an invited account until its owner creates a password (kept in app_metadata, admin-only). */
+/**
+ * Invitation state, kept in the account's app_metadata (only the service role can write it):
+ * pending until the owner creates a password, plus the current link's fingerprint and expiry.
+ * Only a SHA-256 of the link's secret is stored, so the link can't be rebuilt from it.
+ */
 const INVITE_PENDING = "invite_pending";
+const INVITE_LINK_HASH = "invite_link_hash";
+const INVITE_LINK_EXPIRES_AT = "invite_link_expires_at";
+
+function sha256(value: string): Buffer {
+  return createHash("sha256").update(value).digest();
+}
+
+/** Redeems a ClinicBase invitation link ("<identityId>.<secret>"): returns the account's email. */
+async function redeemInviteToken(inviteToken: string): Promise<string | null> {
+  const dot = inviteToken.indexOf(".");
+  if (dot <= 0) return null;
+  const identityId = inviteToken.slice(0, dot);
+  const secret = inviteToken.slice(dot + 1);
+
+  const admin = createAdminClient().auth.admin;
+  const { data } = await admin.getUserById(identityId);
+  const user = data?.user;
+  const storedHash = user?.app_metadata?.[INVITE_LINK_HASH];
+  const expiresAt = Date.parse(String(user?.app_metadata?.[INVITE_LINK_EXPIRES_AT] ?? ""));
+  if (!user?.email || typeof storedHash !== "string" || !secret) return null;
+
+  const expected = Buffer.from(storedHash, "hex");
+  const actual = sha256(secret);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  if (!(expiresAt > Date.now())) return null;
+
+  // Single use: burn the link before signing in with it.
+  await admin.updateUserById(identityId, {
+    app_metadata: { [INVITE_LINK_HASH]: null, [INVITE_LINK_EXPIRES_AT]: null },
+  });
+  return user.email;
+}
 
 async function markInvitePending(identityId: string): Promise<void> {
   await createAdminClient().auth.admin.updateUserById(identityId, {
@@ -69,52 +106,57 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
     await createClient().auth.signOut();
   },
 
-  async inviteUser({ email, fullName, redirectTo }) {
-    const admin = createAdminClient();
-    const data = { full_name: fullName };
-    const invited = await admin.auth.admin.inviteUserByEmail(email, { data, redirectTo });
-    if (!invited.error && invited.data.user) {
-      await markInvitePending(invited.data.user.id);
-      return { ok: true, identityId: invited.data.user.id, emailSent: true };
-    }
-    if (isEmailTaken(invited.error)) return { ok: false, reason: "email_taken" };
-
-    // The email could not be sent (e.g. the provider's sending limits). Create the invite
-    // without an email; the admin shares the setup link instead.
-    const generated = await admin.auth.admin.generateLink({
+  async inviteUser({ email, fullName }) {
+    // generateLink creates the account without sending Supabase's own email (its links expire
+    // within hours); the admin sends ClinicBase's 7-day invitation link instead.
+    const { data, error } = await createAdminClient().auth.admin.generateLink({
       type: "invite",
       email,
-      options: { data, redirectTo },
+      options: { data: { full_name: fullName } },
     });
-    if (!generated.error && generated.data.user) {
-      await markInvitePending(generated.data.user.id);
-      return { ok: true, identityId: generated.data.user.id, emailSent: false };
+    if (error || !data.user) {
+      return { ok: false, reason: isEmailTaken(error) ? "email_taken" : "failed" };
     }
-    return { ok: false, reason: isEmailTaken(generated.error) ? "email_taken" : "failed" };
+    await markInvitePending(data.user.id);
+    return { ok: true, identityId: data.user.id };
   },
 
-  async createSetupLink(email, pagePath) {
-    const { data, error } = await createAdminClient().auth.admin.generateLink({
-      type: "recovery",
-      email,
+  async issueInviteLink({ identityId, pagePath, expiresAt }) {
+    const secret = randomBytes(32).toString("base64url");
+    const { error } = await createAdminClient().auth.admin.updateUserById(identityId, {
+      app_metadata: {
+        [INVITE_LINK_HASH]: sha256(secret).toString("hex"),
+        [INVITE_LINK_EXPIRES_AT]: expiresAt.toISOString(),
+      },
     });
-    const tokenHash = data?.properties?.hashed_token;
-    if (error || !tokenHash) return null;
-    // The code rides in the #fragment: browsers never send it to any server or log.
-    return `${pagePath}#token_hash=${encodeURIComponent(tokenHash)}&type=recovery`;
+    // The secret rides in the #fragment: browsers never send it to any server or log.
+    return error ? null : `${pagePath}#invite=${identityId}.${secret}`;
   },
 
   async startSessionFromLink(proof) {
     const auth = createClient().auth;
-    // Both calls check the proof with the provider before storing the session cookies.
-    const { data, error } =
-      "tokenHash" in proof
-        ? await auth.verifyOtp({ token_hash: proof.tokenHash, type: proof.type })
-        : await auth.setSession({
-            access_token: proof.accessToken,
-            refresh_token: proof.refreshToken,
-          });
-    return error || !data.user ? null : toIdentity(data.user);
+    let result;
+    if ("inviteToken" in proof) {
+      const email = await redeemInviteToken(proof.inviteToken);
+      if (!email) return null;
+      // Sign in through Supabase itself: a fresh one-time code, redeemed straight away.
+      const generated = await createAdminClient().auth.admin.generateLink({
+        type: "recovery",
+        email,
+      });
+      const tokenHash = generated.data?.properties?.hashed_token;
+      if (generated.error || !tokenHash) return null;
+      result = await auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+    } else if ("tokenHash" in proof) {
+      result = await auth.verifyOtp({ token_hash: proof.tokenHash, type: proof.type });
+    } else {
+      result = await auth.setSession({
+        access_token: proof.accessToken,
+        refresh_token: proof.refreshToken,
+      });
+    }
+    // Each path checks the proof with the provider before storing the session cookies.
+    return result.error || !result.data.user ? null : toIdentity(result.data.user);
   },
 
   async getSessionSignInMethods() {
@@ -130,13 +172,17 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
 
   async findPendingInvites(identityIds) {
     const admin = createAdminClient();
-    const results = await Promise.all(
+    const pending = new Map<string, { linkExpiresAt: Date | null }>();
+    await Promise.all(
       identityIds.map(async (id) => {
         const { data } = await admin.auth.admin.getUserById(id);
-        return data.user?.app_metadata?.[INVITE_PENDING] === true ? id : null;
+        const meta = data.user?.app_metadata;
+        if (meta?.[INVITE_PENDING] !== true) return;
+        const expires = meta[INVITE_LINK_EXPIRES_AT];
+        pending.set(id, { linkExpiresAt: typeof expires === "string" ? new Date(expires) : null });
       })
     );
-    return new Set(results.filter((id): id is string => id !== null));
+    return pending;
   },
 
   async identityExists(identityId) {
@@ -164,7 +210,11 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
   async setPassword(identityId, newPassword) {
     const { error } = await createAdminClient().auth.admin.updateUserById(identityId, {
       password: newPassword,
-      app_metadata: { [INVITE_PENDING]: false },
+      app_metadata: {
+        [INVITE_PENDING]: false,
+        [INVITE_LINK_HASH]: null,
+        [INVITE_LINK_EXPIRES_AT]: null,
+      },
     });
     return !error;
   },

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Edit2, Link2, Shield, UserCheck, UserX } from "lucide-react";
+import { Edit2, Send, Shield, UserCheck, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table/DataTable";
@@ -17,6 +17,11 @@ const ROLE_COLORS: Record<string, string> = {
 
 type UserRow = UserProfile & Record<string, unknown>;
 
+/** An invitation whose link has lapsed (or was never issued as a 7-day link). */
+function isLinkExpired(user: UserProfile): boolean {
+  return !user.inviteLinkExpiresAt || Date.parse(user.inviteLinkExpiresAt) <= Date.now();
+}
+
 interface UserTableProps {
   users: UserProfile[];
   isLoading: boolean;
@@ -31,8 +36,10 @@ interface UserTableProps {
   };
   onEditRole: (user: UserProfile) => void;
   onToggleActive: (user: UserProfile) => void;
-  /** Clinic team members only: a fresh link to sign in and set a password. */
-  onGetSetupLink: (user: UserProfile) => void;
+  /** People who haven't finished setting up: a fresh 7-day invitation link. */
+  onResendLink: (user: UserProfile) => void;
+  /** The user whose link is being created, to show progress on their button. */
+  resendingUserId?: string;
 }
 
 /** Staff accounts list: a table on larger screens, cards on phones (via DataTable). */
@@ -44,7 +51,8 @@ export function UserTable({
   pagination,
   onEditRole,
   onToggleActive,
-  onGetSetupLink,
+  onResendLink,
+  resendingUserId,
 }: UserTableProps) {
   const columns: DataTableColumn<UserRow>[] = [
     {
@@ -71,9 +79,15 @@ export function UserTable({
       cell: (u) =>
         // Invited, but hasn't opened the link and created a password yet.
         u.invitePending && u.isActive ? (
-          <span title="Invitation sent. They haven't created their password yet.">
-            <TonePill tone="amber" label="Pending" />
-          </span>
+          isLinkExpired(u) ? (
+            <span title="Their invitation link has expired. Use Resend link to send a new one.">
+              <TonePill tone="red" label="Link expired" />
+            </span>
+          ) : (
+            <span title="Invited. They haven't created their password yet.">
+              <TonePill tone="amber" label="Pending" />
+            </span>
+          )
         ) : (
           <Badge
             variant={u.isActive ? "default" : "secondary"}
@@ -95,14 +109,16 @@ export function UserTable({
           >
             <Edit2 className="h-3.5 w-3.5" /> Edit role
           </Button>
-          {u.role !== "PATIENT" && (
+          {u.invitePending && (
             <Button
               variant="outline"
               size="sm"
               className="h-8 gap-1.5 text-xs"
-              onClick={() => onGetSetupLink(u)}
+              onClick={() => onResendLink(u)}
+              disabled={resendingUserId === u.id}
             >
-              <Link2 className="h-3.5 w-3.5" /> Setup link
+              <Send className="h-3.5 w-3.5" />
+              {resendingUserId === u.id ? "Creating…" : "Resend link"}
             </Button>
           )}
           <Button

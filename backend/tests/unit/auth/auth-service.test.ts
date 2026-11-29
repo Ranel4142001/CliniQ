@@ -42,14 +42,14 @@ function setup(
     signIn: vi.fn().mockResolvedValue({ ok: false, reason: "invalid_credentials" }),
     signUp: vi.fn().mockResolvedValue(null),
     signOut: vi.fn().mockResolvedValue(undefined),
-    inviteUser: vi
+    inviteUser: vi.fn().mockResolvedValue({ ok: true, identityId: "auth-invited" }),
+    issueInviteLink: vi
       .fn()
-      .mockResolvedValue({ ok: true, identityId: "auth-invited", emailSent: true }),
-    createSetupLink: vi.fn().mockResolvedValue("https://auth.example/verify?token=t"),
+      .mockResolvedValue("https://app.example/accept-invite#invite=auth-invited.s"),
     startSessionFromLink: vi.fn().mockResolvedValue(null),
     getSessionSignInMethods: vi.fn().mockResolvedValue([]),
     identityExists: vi.fn().mockResolvedValue(true),
-    findPendingInvites: vi.fn().mockResolvedValue(new Set<string>()),
+    findPendingInvites: vi.fn().mockResolvedValue(new Map()),
     verifyPassword: vi.fn().mockResolvedValue(true),
     requestEmailChange: vi.fn().mockResolvedValue({ ok: true }),
     setPassword: vi.fn().mockResolvedValue(true),
@@ -238,19 +238,22 @@ describe("Inviting clinic team members", () => {
     role: "CLINICIAN" as const,
   };
 
-  it("creates the profile with the chosen role and returns a copyable setup link", async () => {
+  it("creates the profile with the chosen role and returns a 7-day invitation link", async () => {
     const { service, authRepository, identityProvider } = setup();
+    const before = Date.now();
     const result = await service.inviteUser(admin, invite, redirect);
 
-    expect(identityProvider.inviteUser).toHaveBeenCalledWith({ ...invite, redirectTo: redirect });
+    expect(identityProvider.inviteUser).toHaveBeenCalledWith(invite);
     expect(authRepository.createProfile).toHaveBeenCalledWith({
       authId: "auth-invited",
       email: invite.email,
       fullName: invite.fullName,
       role: "CLINICIAN",
     });
-    expect(result.emailSent).toBe(true);
-    expect(result.setupLink).toContain("https://");
+    expect(result.setupLink).toContain("#invite=");
+    const days = (Date.parse(result.expiresAt) - before) / (24 * 60 * 60 * 1000);
+    expect(days).toBeGreaterThan(6.99);
+    expect(days).toBeLessThan(7.01);
   });
 
   it("refuses an email that already has an account", async () => {
@@ -268,11 +271,31 @@ describe("Inviting clinic team members", () => {
     );
   });
 
-  it("does not hand out sign-in links for patient accounts", async () => {
-    const { service } = setup({ repo: { findById: vi.fn().mockResolvedValue(baseProfile) } });
-    await expect(service.getSetupLink(admin, baseProfile.id, redirect)).rejects.toThrow(
-      ForbiddenError
+  it("resends a fresh link to someone whose invitation is still pending", async () => {
+    const staff = { ...baseProfile, role: "STAFF" as const };
+    const { service, identityProvider } = setup({
+      repo: { findById: vi.fn().mockResolvedValue(staff) },
+      identity: {
+        findPendingInvites: vi
+          .fn()
+          .mockResolvedValue(new Map([[staff.authId, { linkExpiresAt: null }]])),
+      },
+    });
+    const result = await service.resendInviteLink(admin, staff.id, redirect);
+    expect(result.setupLink).toContain("#invite=");
+    expect(identityProvider.issueInviteLink).toHaveBeenCalledWith(
+      expect.objectContaining({ identityId: staff.authId, pagePath: redirect })
     );
+  });
+
+  it("never issues a sign-in link for an account its owner already uses", async () => {
+    const { service, identityProvider } = setup({
+      repo: { findById: vi.fn().mockResolvedValue(baseProfile) },
+    });
+    await expect(service.resendInviteLink(admin, baseProfile.id, redirect)).rejects.toThrow(
+      ConflictError
+    );
+    expect(identityProvider.issueInviteLink).not.toHaveBeenCalled();
   });
 });
 
@@ -345,10 +368,17 @@ describe("Pending invitations in the user list", () => {
         listProfiles: vi.fn().mockResolvedValue([done, pending]),
         countProfiles: vi.fn().mockResolvedValue(2),
       },
-      identity: { findPendingInvites: vi.fn().mockResolvedValue(new Set(["a-2"])) },
+      identity: {
+        findPendingInvites: vi
+          .fn()
+          .mockResolvedValue(
+            new Map([["a-2", { linkExpiresAt: new Date("2026-12-06T00:00:00Z") }]])
+          ),
+      },
     });
 
     const result = await service.listUsers({ role: "ADMIN" }, {});
     expect(result.items.map((u) => u.invitePending)).toEqual([false, true]);
+    expect(result.items[1].inviteLinkExpiresAt).toBe("2026-12-06T00:00:00.000Z");
   });
 });

@@ -20,6 +20,7 @@ import {
 import {
   ChangeEmailInput,
   ChangePasswordInput,
+  INVITE_LINK_VALID_DAYS,
   InviteUserInput,
   LinkSessionInput,
   LoginInput,
@@ -66,6 +67,13 @@ export interface AuthServiceDeps {
 export type AuthService = ReturnType<typeof createAuthService>;
 
 export function createAuthService({ authRepository, identityProvider }: AuthServiceDeps) {
+  async function issueInviteLink(identityId: string, pagePath: string) {
+    const expiresAt = new Date(Date.now() + INVITE_LINK_VALID_DAYS * 24 * 60 * 60 * 1000);
+    const setupLink = await identityProvider.issueInviteLink({ identityId, pagePath, expiresAt });
+    if (!setupLink) throw providerError("Could not create the invitation link. Please try again.");
+    return { setupLink, expiresAt: expiresAt.toISOString() };
+  }
+
   return {
     /**
      * Resolves the ClinicBase profile for a Supabase auth user, creating one on first login.
@@ -175,7 +183,14 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
         authRepository.countProfiles({ search, role }),
       ]);
       const pending = await identityProvider.findPendingInvites(profiles.map((p) => p.authId));
-      const items = profiles.map((p) => ({ ...p, invitePending: pending.has(p.authId) }));
+      const items = profiles.map((p) => {
+        const invite = pending.get(p.authId);
+        return {
+          ...p,
+          invitePending: Boolean(invite),
+          inviteLinkExpiresAt: invite?.linkExpiresAt?.toISOString() ?? null,
+        };
+      });
 
       return buildPaginatedResponse(items, total, page, pageSize);
     },
@@ -185,18 +200,17 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
     },
 
     /**
-     * Invites a clinic team member: the account is created without a password, an email
-     * with a setup link is sent, and a copyable link is returned for the admin to share
-     * (e.g. when the email provider can't deliver to that address).
+     * Invites a clinic team member: the account is created without a password, and the admin
+     * gets a 7-day, single-use invitation link to send them (e.g. from their own Gmail).
      */
-    async inviteUser(currentProfile: { role: Role }, input: InviteUserInput, redirectTo: string) {
+    async inviteUser(currentProfile: { role: Role }, input: InviteUserInput, pagePath: string) {
       assertCanManageUsers(currentProfile.role);
 
       if (await authRepository.findByEmail(input.email)) {
         throw new ConflictError("A user with this email address already exists");
       }
 
-      const invited = await identityProvider.inviteUser({ ...input, redirectTo });
+      const invited = await identityProvider.inviteUser(input);
       if (!invited.ok) {
         if (invited.reason === "email_taken") {
           throw new ConflictError("A user with this email address already exists");
@@ -210,25 +224,24 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
         fullName: input.fullName,
         role: input.role,
       });
-      const setupLink = await identityProvider.createSetupLink(input.email, redirectTo);
-      return { user, emailSent: invited.emailSent, setupLink };
+      return { user, ...(await issueInviteLink(invited.identityId, pagePath)) };
     },
 
-    /** A fresh setup link for a clinic team member who lost theirs or let it expire. */
-    async getSetupLink(currentProfile: { role: Role }, targetUserId: string, redirectTo: string) {
+    /**
+     * A fresh 7-day invitation link for someone who hasn't finished setting up (theirs expired
+     * or got lost). It cancels the previous link. Only for pending invitations: a link signs its
+     * holder in, so it must never be issued for an account its owner already uses.
+     */
+    async resendInviteLink(currentProfile: { role: Role }, targetUserId: string, pagePath: string) {
       assertCanManageUsers(currentProfile.role);
 
       const target = await authRepository.findById(targetUserId);
       if (!target) throw new NotFoundError("Target user not found");
-      if (target.role === "PATIENT") {
-        throw new ForbiddenError(
-          "Setup links are for clinic team members; patients manage their own sign-in."
-        );
+      const pending = await identityProvider.findPendingInvites([target.authId]);
+      if (!pending.has(target.authId)) {
+        throw new ConflictError("This person has already finished setting up their account.");
       }
-
-      const setupLink = await identityProvider.createSetupLink(target.email, redirectTo);
-      if (!setupLink) throw providerError("Could not create a setup link. Please try again.");
-      return { setupLink };
+      return issueInviteLink(target.authId, pagePath);
     },
 
     /** Signs in from a setup link's tokens and returns the account it belongs to. */

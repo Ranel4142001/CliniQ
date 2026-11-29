@@ -24,21 +24,52 @@ import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { notify } from "@/lib/notify";
-import { CheckCircle2, Copy, MailWarning, UserPlus } from "lucide-react";
+import { CheckCircle2, Clock, Copy, Mail, UserPlus } from "lucide-react";
 import type { InviteUserInput, UserProfile } from "@backend/contracts";
 import { UserTable } from "@/features/users/components/UserTable";
+import { ROLE_LABELS } from "@/components/layout/SidebarUserCard";
+import { formatDateTime } from "@/lib/date";
 
 type InviteForm = InviteUserInput;
 
 const EMPTY_INVITE: InviteForm = { fullName: "", email: "", role: "STAFF" };
 
-/** A link shown to the admin to share with the invitee (by email, chat, etc.). */
-interface SetupLinkResult {
+/** An invitation link for the admin to send (Gmail draft or copy). */
+interface InviteLinkResult {
   fullName: string;
   email: string;
-  setupLink: string | null;
-  /** Set for a new invitation: whether the invitation email went out. */
-  emailSent?: boolean;
+  role: UserProfile["role"];
+  setupLink: string;
+  expiresAt: string;
+  /** True for a new invitation, false for a resent link. */
+  isNew: boolean;
+}
+
+interface InviteLinkResponse {
+  setupLink: string;
+  expiresAt: string;
+}
+
+/** A ready-to-send Gmail draft with the invitation, opened in a new tab. */
+function gmailDraftUrl(invite: InviteLinkResult): string {
+  const role = ROLE_LABELS[invite.role] ?? invite.role;
+  const body = [
+    `Hi ${invite.fullName},`,
+    "",
+    `You've been invited to ClinicBase as ${role}. Open this link to create your password and sign in:`,
+    "",
+    invite.setupLink,
+    "",
+    `The link works once and expires on ${formatDateTime(invite.expiresAt)}.`,
+  ].join("\n");
+  const params = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: invite.email,
+    su: "Your ClinicBase invitation",
+    body,
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
 }
 
 function useUsers(search?: string, page = 1) {
@@ -67,11 +98,10 @@ function useInviteUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: InviteForm) => {
-      const res = await apiClient.post<{
-        user: UserProfile;
-        emailSent: boolean;
-        setupLink: string | null;
-      }>("/api/users/invite", input);
+      const res = await apiClient.post<{ user: UserProfile } & InviteLinkResponse>(
+        "/api/users/invite",
+        input
+      );
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
@@ -79,16 +109,15 @@ function useInviteUser() {
   });
 }
 
-function useSetupLink() {
+function useResendLink() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (userId: string) => {
-      const res = await apiClient.post<{ setupLink: string }>(
-        `/api/users/${userId}/setup-link`,
-        {}
-      );
-      return res.data.setupLink;
+      const res = await apiClient.post<InviteLinkResponse>(`/api/users/${userId}/resend-link`, {});
+      return res.data;
     },
-    onError: (err: Error) => notify.error(err.message || "Failed to create a setup link"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+    onError: (err: Error) => notify.error(err.message || "Failed to create a new link"),
   });
 }
 
@@ -120,7 +149,7 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
-  const [linkResult, setLinkResult] = useState<SetupLinkResult | null>(null);
+  const [linkResult, setLinkResult] = useState<InviteLinkResult | null>(null);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [deactivatingUser, setDeactivatingUser] = useState<UserProfile | null>(null);
   const [form, setForm] = useState<InviteForm>(EMPTY_INVITE);
@@ -129,7 +158,7 @@ export default function UsersPage() {
   const users = data?.items ?? [];
   const meta = data?.meta;
   const inviteMutation = useInviteUser();
-  const setupLinkMutation = useSetupLink();
+  const resendMutation = useResendLink();
   const updateMutation = useUpdateUser(editingUser?.id || "");
   const deactivateMutation = useUpdateUser(deactivatingUser?.id || "");
 
@@ -144,14 +173,22 @@ export default function UsersPage() {
     setLinkResult({
       fullName: result.user.fullName,
       email: result.user.email,
+      role: result.user.role,
       setupLink: result.setupLink,
-      emailSent: result.emailSent,
+      expiresAt: result.expiresAt,
+      isNew: true,
     });
   };
 
-  const handleGetSetupLink = async (user: UserProfile) => {
-    const setupLink = await setupLinkMutation.mutateAsync(user.id);
-    setLinkResult({ fullName: user.fullName, email: user.email, setupLink });
+  const handleResendLink = async (user: UserProfile) => {
+    const link = await resendMutation.mutateAsync(user.id);
+    setLinkResult({
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      ...link,
+      isNew: false,
+    });
   };
 
   const handleUpdateRole = async (newRole: string) => {
@@ -206,7 +243,8 @@ export default function UsersPage() {
         }}
         onEditRole={setEditingUser}
         onToggleActive={setDeactivatingUser}
-        onGetSetupLink={handleGetSetupLink}
+        onResendLink={handleResendLink}
+        resendingUserId={resendMutation.isPending ? resendMutation.variables : undefined}
       />
 
       {/* Invite Dialog */}
@@ -216,8 +254,8 @@ export default function UsersPage() {
             <DialogTitle>Invite a team member</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            They&apos;ll get a link to sign in and create their own password. You&apos;ll also get
-            the link to share yourself.
+            You&apos;ll get a 7-day invitation link to send them from your Gmail. They open it,
+            create their own password, and they&apos;re in.
           </p>
           <div className="space-y-4 pt-1">
             <div className="space-y-1">
@@ -261,73 +299,54 @@ export default function UsersPage() {
               Cancel
             </Button>
             <Button onClick={handleInvite} disabled={inviteMutation.isPending}>
-              {inviteMutation.isPending ? "Sending…" : "Send invitation"}
+              {inviteMutation.isPending ? "Creating…" : "Create invitation"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Setup link result */}
+      {/* Invitation link: send it from Gmail or copy it */}
       <Dialog open={Boolean(linkResult)} onOpenChange={(open) => !open && setLinkResult(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>
-              {linkResult?.emailSent === undefined ? "Setup link" : "Invitation created"}
-            </DialogTitle>
+            <DialogTitle>{linkResult?.isNew ? "Invitation ready" : "New link ready"}</DialogTitle>
           </DialogHeader>
           {linkResult && (
             <div className="space-y-4">
-              {linkResult.emailSent === true && (
-                <p className="flex gap-2 text-sm">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>
-                    An invitation email was sent to <strong>{linkResult.email}</strong>. If it
-                    doesn&apos;t arrive, send them the link below.
-                  </span>
-                </p>
-              )}
-              {linkResult.emailSent === false && (
-                <p className="flex gap-2 text-sm">
-                  <MailWarning className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                  <span>
-                    The account for <strong>{linkResult.email}</strong> is ready, but the email
-                    couldn&apos;t be sent. Send them the link below yourself.
-                  </span>
-                </p>
-              )}
-              {linkResult.emailSent === undefined && (
-                <p className="text-sm text-muted-foreground">
-                  Send this link to{" "}
-                  <strong className="text-foreground">{linkResult.fullName}</strong> (
-                  {linkResult.email}). It lets them sign in once and set a new password.
-                </p>
-              )}
-              {linkResult.setupLink ? (
-                <div className="space-y-2">
-                  <Input
-                    readOnly
-                    value={linkResult.setupLink}
-                    onFocus={(e) => e.currentTarget.select()}
-                    className="font-mono text-xs"
-                    aria-label="Setup link"
-                  />
-                  <Button
-                    className="w-full gap-2"
-                    onClick={() => copyToClipboard(linkResult.setupLink!)}
-                  >
-                    <Copy className="h-4 w-4" /> Copy link
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Works once and expires after a while. Use &ldquo;Setup link&rdquo; on their row
-                    to make a new one.
-                  </p>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No link could be made right now. Use &ldquo;Setup link&rdquo; on their row to try
-                  again.
-                </p>
-              )}
+              <p className="flex gap-2 text-sm">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>
+                  Send this link to <strong>{linkResult.fullName}</strong> ({linkResult.email}). It
+                  lets them sign in once and create their own password.
+                  {!linkResult.isNew && " Any earlier link no longer works."}
+                </span>
+              </p>
+              <Input
+                readOnly
+                value={linkResult.setupLink}
+                onFocus={(e) => e.currentTarget.select()}
+                className="font-mono text-xs"
+                aria-label="Invitation link"
+              />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button asChild className="gap-2">
+                  <a href={gmailDraftUrl(linkResult)} target="_blank" rel="noopener noreferrer">
+                    <Mail className="h-4 w-4" /> Send with Gmail
+                  </a>
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => copyToClipboard(linkResult.setupLink)}
+                >
+                  <Copy className="h-4 w-4" /> Copy link
+                </Button>
+              </div>
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5" />
+                Valid until {formatDateTime(linkResult.expiresAt)} (7 days). If it expires, use
+                &ldquo;Resend link&rdquo; on their row.
+              </p>
             </div>
           )}
         </DialogContent>

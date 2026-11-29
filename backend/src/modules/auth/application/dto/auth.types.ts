@@ -11,6 +11,8 @@ export interface UserProfile {
   updatedAt: Date;
   /** User list only: invited, but has not created a password yet. */
   invitePending?: boolean;
+  /** User list only: when the current invitation link expires (null: none valid was issued). */
+  inviteLinkExpiresAt?: string | null;
   /** Present when the profile was fetched with the patient relation included. */
   patient?: {
     id: string;

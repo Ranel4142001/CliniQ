@@ -159,7 +159,7 @@ authController.get(
   })
 );
 
-// Clinic team members are invited (email + copyable setup link); patients register themselves.
+// Clinic team members are invited with a 7-day link the admin sends; patients register themselves.
 authController.post(
   "/api/users/invite",
   withApiHandler(async (req: Request) => {
@@ -170,11 +170,11 @@ authController.post(
 );
 
 authController.post(
-  "/api/users/:id/setup-link",
+  "/api/users/:id/resend-link",
   withApiHandler(async (req: Request, context) => {
     const currentProfile = await requireAuth([ROLES.ADMIN]);
     const id = getIdParam(context);
-    return { data: await authService.getSetupLink(currentProfile, id, setupLinkRedirect(req)) };
+    return { data: await authService.resendInviteLink(currentProfile, id, setupLinkRedirect(req)) };
   })
 );
 

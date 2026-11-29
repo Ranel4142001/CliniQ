@@ -56,7 +56,11 @@ export const linkSessionSchema = z.union([
     tokenHash: z.string().min(1).max(512),
     type: z.enum(["invite", "recovery", "signup", "magiclink", "email"]),
   }),
+  z.object({ inviteToken: z.string().min(10).max(256) }),
 ]);
+
+/** How long an invitation link stays valid. The admin can resend a fresh one any time. */
+export const INVITE_LINK_VALID_DAYS = 7;
 
 export type LinkSessionInput = z.infer<typeof linkSessionSchema>;
 
