@@ -2,13 +2,14 @@
 
 import React from "react";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, ChevronRight, Stethoscope, X } from "lucide-react";
+import { ChevronLeft, Stethoscope, X } from "lucide-react";
 import { Role } from "@backend/contracts";
 import { cn } from "@/lib/utils";
 import { getNavigationForRole } from "@/config/navigation";
 import { ROUTES } from "@/constants/routes";
 import { SidebarNavLink } from "@/components/layout/SidebarNavLink";
 import { SidebarUserCard } from "@/components/layout/SidebarUserCard";
+import { sidebarFade, SIDEBAR_EASE } from "@/components/layout/sidebar-motion";
 
 interface SidebarProps {
   role?: Role | null;
@@ -25,12 +26,21 @@ interface SidebarProps {
   onClose?: () => void;
   /** Unread counts keyed by nav href, e.g. { "/messages": 3 }. */
   badges?: Partial<Record<string, number>>;
-  /** Shows the open / close arrow next to the logo (desktop). */
-  onToggleCollapse?: () => void;
 }
 
-/** Small arrow button beside the logo: ‹ closes the sidebar to icons, › opens it again. */
-function SidebarToggle({ isCollapsed, onToggle }: { isCollapsed: boolean; onToggle: () => void }) {
+/**
+ * Round open/close button that sits on the sidebar's right edge (desktop). Its arrow turns
+ * to point the way the sidebar will move. Rendered by the shell, outside the sidebar's clip.
+ */
+export function SidebarToggle({
+  isCollapsed,
+  onToggle,
+  className,
+}: {
+  isCollapsed: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
   const label = isCollapsed ? "Open sidebar" : "Close sidebar";
   return (
     <button
@@ -39,9 +49,18 @@ function SidebarToggle({ isCollapsed, onToggle }: { isCollapsed: boolean; onTogg
       aria-label={label}
       aria-expanded={!isCollapsed}
       title={label}
-      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className={cn(
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        className
+      )}
     >
-      {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+      <ChevronLeft
+        className={cn(
+          "h-4 w-4 transition-transform duration-300",
+          SIDEBAR_EASE,
+          isCollapsed && "rotate-180"
+        )}
+      />
     </button>
   );
 }
@@ -58,7 +77,6 @@ export function Sidebar({
   isCollapsed = false,
   onClose,
   badges,
-  onToggleCollapse,
 }: SidebarProps) {
   const pathname = usePathname();
   const navItems = getNavigationForRole(role);
@@ -67,34 +85,19 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "flex h-full flex-col border-r border-border/80 bg-card text-card-foreground",
+        "flex h-full flex-col overflow-hidden border-r border-border/80 bg-card text-card-foreground",
         className
       )}
     >
-      {/* Brand Header */}
-      <div
-        className={cn(
-          "flex h-16 shrink-0 items-center gap-3 border-b border-border/80",
-          isCollapsed ? "justify-center gap-2 px-2" : "px-5"
-        )}
-      >
-        <div
-          className={cn(
-            "flex shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm",
-            isCollapsed ? "h-9 w-9" : "h-10 w-10"
-          )}
-        >
+      {/* Brand header: the logo stays put; the name fades with the sidebar. */}
+      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border/80 px-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
           <Stethoscope className="h-5 w-5" />
         </div>
-        {!isCollapsed && (
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-base font-bold tracking-tight text-foreground">ClinicBase</span>
-            <span className="text-xs text-muted-foreground">Clinic management</span>
-          </div>
-        )}
-        {onToggleCollapse && (
-          <SidebarToggle isCollapsed={isCollapsed} onToggle={onToggleCollapse} />
-        )}
+        <div className={sidebarFade(isCollapsed, "flex min-w-0 flex-1 flex-col")}>
+          <span className="text-base font-bold tracking-tight text-foreground">ClinicBase</span>
+          <span className="text-xs text-muted-foreground">Clinic management</span>
+        </div>
         {onClose && (
           <button
             type="button"
@@ -108,12 +111,16 @@ export function Sidebar({
       </div>
 
       {/* Navigation Links */}
-      <nav className={cn("flex-1 space-y-1.5 overflow-y-auto py-4", isCollapsed ? "px-3" : "px-3")}>
-        {!isCollapsed && (
-          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Menu
-          </p>
-        )}
+      <nav className="flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden px-3 py-4">
+        <p
+          aria-hidden={isCollapsed}
+          className={sidebarFade(
+            isCollapsed,
+            "px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+          )}
+        >
+          Menu
+        </p>
         {navItems.map((item) => (
           <SidebarNavLink
             key={item.href}
@@ -126,19 +133,12 @@ export function Sidebar({
         ))}
       </nav>
 
-      {/* User Info & Portal Card */}
-      <div className={cn("border-t border-border/80", isCollapsed ? "p-2" : "p-3")}>
-        {user ? (
+      {/* The signed-in person */}
+      {user && (
+        <div className="border-t border-border/80 p-3">
           <SidebarUserCard fullName={user.fullName} role={userRole} isCollapsed={isCollapsed} />
-        ) : (
-          !isCollapsed && (
-            <div className="rounded-lg bg-muted/40 p-2.5 text-center">
-              <p className="text-[11px] font-medium text-muted-foreground">Community Clinic</p>
-              <p className="text-[10px] text-muted-foreground/70">Secure Health System</p>
-            </div>
-          )
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   );
 }

@@ -1,12 +1,18 @@
 "use client";
 
 import React, { useState, ReactNode } from "react";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { usePathname } from "next/navigation";
+import { Sidebar, SidebarToggle } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { MobileNavDrawer } from "@/components/layout/MobileNavDrawer";
 import { Role } from "@backend/contracts";
 import { cn } from "@/lib/utils";
 import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
+import {
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_EASE,
+  SIDEBAR_EXPANDED_WIDTH,
+} from "@/components/layout/sidebar-motion";
 
 interface AppShellProps {
   children: ReactNode;
@@ -20,17 +26,24 @@ interface AppShellProps {
   navBadges?: Partial<Record<string, number>>;
 }
 
+/** The feature a path belongs to ("/messages/abc" → "messages"): switching features animates. */
+function featureOf(pathname: string): string {
+  return pathname.split("/")[1] ?? "";
+}
+
 export function AppShell({ children, user, onLogout, navBadges }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { isCollapsed, toggle } = useSidebarCollapsed();
+  const { isCollapsed, toggle, canAnimate } = useSidebarCollapsed();
+  const pathname = usePathname();
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-background">
-      {/* Desktop sidebar */}
+      {/* Desktop sidebar: only its width animates; the toggle rides on its right edge. */}
       <div
         className={cn(
-          "hidden transition-[width] duration-200 ease-out md:flex md:shrink-0",
-          isCollapsed ? "md:w-[5.5rem]" : "md:w-64"
+          "relative z-40 hidden md:flex md:shrink-0",
+          canAnimate && cn("transition-[width] duration-300", SIDEBAR_EASE),
+          isCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH
         )}
       >
         <Sidebar
@@ -39,7 +52,11 @@ export function AppShell({ children, user, onLogout, navBadges }: AppShellProps)
           className="w-full"
           isCollapsed={isCollapsed}
           badges={navBadges}
-          onToggleCollapse={toggle}
+        />
+        <SidebarToggle
+          isCollapsed={isCollapsed}
+          onToggle={toggle}
+          className="absolute -right-3.5 top-[1.125rem]"
         />
       </div>
 
@@ -64,7 +81,13 @@ export function AppShell({ children, user, onLogout, navBadges }: AppShellProps)
           onLogout={onLogout}
         />
         <main className="relative flex-1 overflow-y-auto bg-canvas p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
+          {/* Re-keyed per feature, so each feature fades in when you switch to it. */}
+          <div
+            key={featureOf(pathname)}
+            className="mx-auto w-full max-w-screen-2xl animate-page-in"
+          >
+            {children}
+          </div>
         </main>
       </div>
     </div>

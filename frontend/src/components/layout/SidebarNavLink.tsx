@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { formatBadgeCount } from "@/lib/format";
 import { featureTile } from "@/config/feature-colors";
 import type { NavItem } from "@/config/navigation";
+import { sidebarFade } from "@/components/layout/sidebar-motion";
 
 interface SidebarNavLinkProps {
   item: NavItem;
@@ -32,8 +33,7 @@ export function SidebarNavLink({
       aria-label={isCollapsed ? label : undefined}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "group relative flex min-h-11 items-center gap-3 rounded-xl py-1.5 text-[15px] font-medium transition-all duration-150",
-        isCollapsed ? "justify-center px-0" : "px-2",
+        "group relative flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5 text-[15px] font-medium transition-colors duration-150",
         isActive
           ? "bg-primary/10 font-semibold text-primary"
           : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -47,16 +47,24 @@ export function SidebarNavLink({
         )}
       >
         <Icon className="h-[18px] w-[18px]" />
-        {isCollapsed && hasBadge && (
-          <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-card" />
+        {hasBadge && (
+          <span
+            className={cn(
+              "absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-card transition-opacity duration-200",
+              isCollapsed ? "opacity-100" : "opacity-0"
+            )}
+          />
         )}
       </span>
-      {!isCollapsed && <span className="truncate">{item.title}</span>}
-      {!isCollapsed && hasBadge && (
+      <span className={sidebarFade(isCollapsed, "truncate")}>{item.title}</span>
+      {hasBadge && (
         <span
-          className={cn(
-            "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
-            isActive ? "bg-primary text-primary-foreground" : "bg-rose-500 text-white"
+          className={sidebarFade(
+            isCollapsed,
+            cn(
+              "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+              isActive ? "bg-primary text-primary-foreground" : "bg-rose-500 text-white"
+            )
           )}
         >
           {formatBadgeCount(badgeCount)}

@@ -70,13 +70,16 @@ export function AppShellClient({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AppShell
-      user={{ fullName: user.fullName, email: user.email, role: user.role }}
-      onLogout={handleLogout}
-      navBadges={{ [ROUTES.MESSAGES]: unreadMessages }}
-    >
-      {children}
+    <>
+      <AppShell
+        user={{ fullName: user.fullName, email: user.email, role: user.role }}
+        onLogout={handleLogout}
+        navBadges={{ [ROUTES.MESSAGES]: unreadMessages }}
+      >
+        {children}
+      </AppShell>
+      {/* Outside the shell, so the page's entry animation can't affect its position. */}
       <WelcomePopup />
-    </AppShell>
+    </>
   );
 }

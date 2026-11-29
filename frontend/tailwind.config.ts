@@ -64,6 +64,11 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        /* Switching features: the new page settles in from slightly below. */
+        "page-in": {
+          "0%": { opacity: "0", transform: "translateY(6px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
         /* Welcome pop-up: a soft spring in, a quick fade out. Transform + opacity only. */
         "welcome-in": {
           "0%": { opacity: "0", transform: "translateY(12px) scale(0.92)" },
@@ -95,6 +100,7 @@ const config: Config = {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "page-in": "page-in 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards",
         "welcome-in": "welcome-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both",
         "welcome-out": "welcome-out 260ms cubic-bezier(0.4, 0, 1, 1) both",
         "welcome-fade-in": "welcome-fade-in 400ms ease-out both",
