@@ -103,7 +103,8 @@ export function ChatMessageList({
             messages={item.messages}
             isMine={item.isMine}
             senderLabel={
-              showSenderNames && item.sender.id !== currentUserId
+              // Only colleagues on the viewer's own side need a name: the other party is in the header.
+              showSenderNames && item.isMine && item.sender.id !== currentUserId
                 ? `${item.sender.fullName} · ${ROLE_LABELS[item.sender.role] ?? item.sender.role}`
                 : undefined
             }

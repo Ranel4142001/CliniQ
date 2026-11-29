@@ -27,7 +27,7 @@ interface ChatPanelProps {
   readOnlyReason?: string;
   /** Which messages sit on the viewer's side (default: the viewer's own). */
   isOwnSide?: (message: ChatMessageView) => boolean;
-  /** Label messages from other people with their name and role (shared inboxes). */
+  /** Label teammates' messages on the viewer's side with their name and role (shared inboxes). */
   showSenderNames?: boolean;
   /** Extra controls under the header (e.g. who handles this conversation). */
   toolbar?: ReactNode;
