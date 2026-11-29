@@ -31,8 +31,9 @@ const INVALID_LINK =
   "This link is invalid or has expired. Please ask your clinic administrator to send you a new one.";
 
 /**
- * Reads what the emailed link put in the address (tokens arrive in the #fragment, so they never
- * reach any server log), then removes it from the address bar and history straight away.
+ * Reads what the link put in the address (it arrives in the #fragment, so it never reaches any
+ * server log), then removes it from the address bar and history straight away. Two shapes:
+ * a setup link's one-time code (`token_hash`), or a provider-sent link's session tokens.
  */
 function takeLinkParams() {
   const fragment = new URLSearchParams(window.location.hash.slice(1));
@@ -40,11 +41,18 @@ function takeLinkParams() {
   if (window.location.hash || window.location.search) {
     window.history.replaceState(null, "", window.location.pathname);
   }
+  const type = fragment.get("type");
+  const tokenHash = fragment.get("token_hash");
+  const accessToken = fragment.get("access_token");
+  const refreshToken = fragment.get("refresh_token");
   return {
-    accessToken: fragment.get("access_token"),
-    refreshToken: fragment.get("refresh_token"),
-    type: fragment.get("type"),
+    type,
     error: fragment.get("error_description") ?? query.get("error_description"),
+    proof: tokenHash
+      ? { tokenHash, type: type ?? "recovery" }
+      : accessToken && refreshToken
+        ? { accessToken, refreshToken }
+        : null,
   };
 }
 
@@ -65,8 +73,8 @@ export default function AcceptInvitePage() {
     if (started.current) return; // React dev mode runs effects twice; the tokens are single-use.
     started.current = true;
 
-    const { accessToken, refreshToken, type, error } = takeLinkParams();
-    if (error || !accessToken || !refreshToken) {
+    const { proof, type, error } = takeLinkParams();
+    if (error || !proof) {
       setStage({
         kind: "invalid",
         message: error ? INVALID_LINK : "Open this page from the link in your email.",
@@ -75,7 +83,7 @@ export default function AcceptInvitePage() {
     }
 
     apiClient
-      .post<UserProfile>("/api/auth/link-session", { accessToken, refreshToken })
+      .post<UserProfile>("/api/auth/link-session", proof)
       .then(({ data: profile }) => {
         queryClient.setQueryData(QUERY_KEYS.CURRENT_USER, profile);
         // An email-confirmation link from registration: the password already exists.

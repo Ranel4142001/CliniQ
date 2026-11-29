@@ -10,6 +10,11 @@ export type SignInResult =
   | { ok: true; identity: AuthIdentity }
   | { ok: false; reason: "invalid_credentials" | "email_not_confirmed" };
 
+/** What an emailed or shared sign-in link delivers to the create-password page. */
+export type LinkProof =
+  | { accessToken: string; refreshToken: string }
+  | { tokenHash: string; type: "invite" | "recovery" | "signup" | "magiclink" | "email" };
+
 /** Authentication operations, independent of the provider used to perform them. */
 export interface IdentityProviderPort {
   /** The identity behind the current request's session, or null when signed out. */
@@ -36,13 +41,17 @@ export interface IdentityProviderPort {
     | { ok: true; identityId: string; emailSent: boolean }
     | { ok: false; reason: "email_taken" | "failed" }
   >;
-  /** A one-time link that signs the user in so they can set a password. Null on failure. */
-  createSetupLink(email: string, redirectTo: string): Promise<string | null>;
-  /** Starts a session from the tokens a setup link delivers. Null when they are invalid. */
-  startSessionFromLink(tokens: {
-    accessToken: string;
-    refreshToken: string;
-  }): Promise<AuthIdentity | null>;
+  /**
+   * A one-time link straight to `pagePath` (our create-password page) carrying a one-time
+   * code in the URL fragment. It does not pass through the provider's redirect, so it works
+   * whatever the provider's site URL is set to. Null on failure.
+   */
+  createSetupLink(email: string, pagePath: string): Promise<string | null>;
+  /**
+   * Starts a session from what a link delivers: either the tokens of a provider-sent link,
+   * or the one-time code of a setup link. Null when they are invalid or already used.
+   */
+  startSessionFromLink(proof: LinkProof): Promise<AuthIdentity | null>;
   /** How the current session was signed in (e.g. "password", "invite", "recovery") and when. */
   getSessionSignInMethods(): Promise<Array<{ method: string; at: number }>>;
   /** Whether the identity still exists at the provider (it may have been deleted). */

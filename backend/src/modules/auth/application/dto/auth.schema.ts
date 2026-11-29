@@ -46,11 +46,17 @@ export const inviteUserSchema = z.object({
 
 export type InviteUserInput = z.infer<typeof inviteUserSchema>;
 
-/** Tokens a setup link delivers to the browser (in the URL fragment). */
-export const linkSessionSchema = z.object({
-  accessToken: z.string().min(1).max(8192),
-  refreshToken: z.string().min(1).max(1024),
-});
+/** What a link delivers to the browser (in the URL fragment): provider tokens or a one-time code. */
+export const linkSessionSchema = z.union([
+  z.object({
+    accessToken: z.string().min(1).max(8192),
+    refreshToken: z.string().min(1).max(1024),
+  }),
+  z.object({
+    tokenHash: z.string().min(1).max(512),
+    type: z.enum(["invite", "recovery", "signup", "magiclink", "email"]),
+  }),
+]);
 
 export type LinkSessionInput = z.infer<typeof linkSessionSchema>;
 

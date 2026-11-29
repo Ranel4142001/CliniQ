@@ -82,21 +82,27 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
     return { ok: false, reason: isEmailTaken(generated.error) ? "email_taken" : "failed" };
   },
 
-  async createSetupLink(email, redirectTo) {
+  async createSetupLink(email, pagePath) {
     const { data, error } = await createAdminClient().auth.admin.generateLink({
       type: "recovery",
       email,
-      options: { redirectTo },
     });
-    return error ? null : (data.properties?.action_link ?? null);
+    const tokenHash = data?.properties?.hashed_token;
+    if (error || !tokenHash) return null;
+    // The code rides in the #fragment: browsers never send it to any server or log.
+    return `${pagePath}#token_hash=${encodeURIComponent(tokenHash)}&type=recovery`;
   },
 
-  async startSessionFromLink({ accessToken, refreshToken }) {
-    // setSession validates the access token with the provider before storing the cookies.
-    const { data, error } = await createClient().auth.setSession({
-      access_token: accessToken,
-      refresh_token: refreshToken,
-    });
+  async startSessionFromLink(proof) {
+    const auth = createClient().auth;
+    // Both calls check the proof with the provider before storing the session cookies.
+    const { data, error } =
+      "tokenHash" in proof
+        ? await auth.verifyOtp({ token_hash: proof.tokenHash, type: proof.type })
+        : await auth.setSession({
+            access_token: proof.accessToken,
+            refresh_token: proof.refreshToken,
+          });
     return error || !data.user ? null : toIdentity(data.user);
   },
 
