@@ -54,6 +54,8 @@ export interface IdentityProviderPort {
   startSessionFromLink(proof: LinkProof): Promise<AuthIdentity | null>;
   /** How the current session was signed in (e.g. "password", "invite", "recovery") and when. */
   getSessionSignInMethods(): Promise<Array<{ method: string; at: number }>>;
+  /** Of the given identities, those invited who have not yet created their password. */
+  findPendingInvites(identityIds: string[]): Promise<Set<string>>;
   /** Whether the identity still exists at the provider (it may have been deleted). */
   identityExists(identityId: string): Promise<boolean>;
   /** Checks a password without starting or changing any session. */
@@ -65,6 +67,9 @@ export interface IdentityProviderPort {
   requestEmailChange(
     newEmail: string
   ): Promise<{ ok: true } | { ok: false; reason: "email_taken" | "failed" }>;
-  /** Sets a new password for an identity (call only after verifying the current one). */
+  /**
+   * Sets a new password for an identity (call only after verifying the current one, or from a
+   * fresh setup-link session). Also completes a pending invitation.
+   */
   setPassword(identityId: string, newPassword: string): Promise<boolean>;
 }

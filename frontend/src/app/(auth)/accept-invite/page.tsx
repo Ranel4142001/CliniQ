@@ -89,7 +89,8 @@ export default function AcceptInvitePage() {
         // An email-confirmation link from registration: the password already exists.
         if (type === "signup") {
           queueWelcome({
-            title: `Welcome to ClinicBase, ${profile.fullName}!`,
+            title: "Welcome to ClinicBase",
+            name: profile.fullName,
             subtitle: "Your email is confirmed.",
           });
           router.replace(ROUTES.DASHBOARD);
@@ -106,7 +107,8 @@ export default function AcceptInvitePage() {
     try {
       await apiClient.post("/api/me/password/setup", values);
       queueWelcome({
-        title: `Welcome to ClinicBase, ${stage.kind === "ready" ? stage.fullName : ""}!`,
+        title: "Welcome to ClinicBase",
+        name: stage.kind === "ready" ? stage.fullName : undefined,
         subtitle: "Your password is set. You're all signed in.",
       });
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CURRENT_USER });

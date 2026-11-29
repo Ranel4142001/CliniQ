@@ -16,6 +16,15 @@ function toIdentity(user: User): AuthIdentity {
   };
 }
 
+/** Marks an invited account until its owner creates a password (kept in app_metadata, admin-only). */
+const INVITE_PENDING = "invite_pending";
+
+async function markInvitePending(identityId: string): Promise<void> {
+  await createAdminClient().auth.admin.updateUserById(identityId, {
+    app_metadata: { [INVITE_PENDING]: true },
+  });
+}
+
 function isEmailTaken(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   return (
@@ -65,6 +74,7 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
     const data = { full_name: fullName };
     const invited = await admin.auth.admin.inviteUserByEmail(email, { data, redirectTo });
     if (!invited.error && invited.data.user) {
+      await markInvitePending(invited.data.user.id);
       return { ok: true, identityId: invited.data.user.id, emailSent: true };
     }
     if (isEmailTaken(invited.error)) return { ok: false, reason: "email_taken" };
@@ -77,6 +87,7 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
       options: { data, redirectTo },
     });
     if (!generated.error && generated.data.user) {
+      await markInvitePending(generated.data.user.id);
       return { ok: true, identityId: generated.data.user.id, emailSent: false };
     }
     return { ok: false, reason: isEmailTaken(generated.error) ? "email_taken" : "failed" };
@@ -117,6 +128,17 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
       .map(({ method, timestamp }) => ({ method, at: timestamp }));
   },
 
+  async findPendingInvites(identityIds) {
+    const admin = createAdminClient();
+    const results = await Promise.all(
+      identityIds.map(async (id) => {
+        const { data } = await admin.auth.admin.getUserById(id);
+        return data.user?.app_metadata?.[INVITE_PENDING] === true ? id : null;
+      })
+    );
+    return new Set(results.filter((id): id is string => id !== null));
+  },
+
   async identityExists(identityId) {
     const { data, error } = await createAdminClient().auth.admin.getUserById(identityId);
     return !error && Boolean(data.user);
@@ -142,6 +164,7 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
   async setPassword(identityId, newPassword) {
     const { error } = await createAdminClient().auth.admin.updateUserById(identityId, {
       password: newPassword,
+      app_metadata: { [INVITE_PENDING]: false },
     });
     return !error;
   },

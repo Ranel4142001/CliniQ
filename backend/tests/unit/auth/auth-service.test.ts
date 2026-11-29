@@ -49,6 +49,7 @@ function setup(
     startSessionFromLink: vi.fn().mockResolvedValue(null),
     getSessionSignInMethods: vi.fn().mockResolvedValue([]),
     identityExists: vi.fn().mockResolvedValue(true),
+    findPendingInvites: vi.fn().mockResolvedValue(new Set<string>()),
     verifyPassword: vi.fn().mockResolvedValue(true),
     requestEmailChange: vi.fn().mockResolvedValue({ ok: true }),
     setPassword: vi.fn().mockResolvedValue(true),
@@ -332,5 +333,22 @@ describe("Deleted accounts", () => {
       service.getOrCreateProfile({ id: "auth-deleted", email: "gone@test.local" })
     ).rejects.toThrow(UnauthorizedError);
     expect(authRepository.createProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("Pending invitations in the user list", () => {
+  it("flags team members who were invited but have not created a password", async () => {
+    const done = { ...baseProfile, id: "p-1", authId: "a-1", role: "STAFF" as const };
+    const pending = { ...baseProfile, id: "p-2", authId: "a-2", role: "CLINICIAN" as const };
+    const { service } = setup({
+      repo: {
+        listProfiles: vi.fn().mockResolvedValue([done, pending]),
+        countProfiles: vi.fn().mockResolvedValue(2),
+      },
+      identity: { findPendingInvites: vi.fn().mockResolvedValue(new Set(["a-2"])) },
+    });
+
+    const result = await service.listUsers({ role: "ADMIN" }, {});
+    expect(result.items.map((u) => u.invitePending)).toEqual([false, true]);
   });
 });

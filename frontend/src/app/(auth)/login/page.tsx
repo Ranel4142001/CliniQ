@@ -34,7 +34,8 @@ function LoginForm() {
     try {
       const { data: profile } = await apiClient.post<UserProfile>("/api/auth/login", values);
       queueWelcome({
-        title: `Welcome back, ${profile.fullName}!`,
+        title: "Welcome back",
+        name: profile.fullName,
         subtitle: "You're signed in to ClinicBase.",
       });
       router.push(getSafeRedirectPath(searchParams.get("redirectTo")));

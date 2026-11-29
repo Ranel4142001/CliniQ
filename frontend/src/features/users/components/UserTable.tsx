@@ -5,6 +5,7 @@ import { Edit2, Link2, Shield, UserCheck, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table/DataTable";
+import { TonePill } from "@/components/feedback/StatusBadge";
 import type { UserProfile } from "@backend/contracts";
 
 const ROLE_COLORS: Record<string, string> = {
@@ -67,14 +68,20 @@ export function UserTable({
     },
     {
       header: "Status",
-      cell: (u) => (
-        <Badge
-          variant={u.isActive ? "default" : "secondary"}
-          className={u.isActive ? "bg-emerald-600 text-white" : ""}
-        >
-          {u.isActive ? "Active" : "Inactive"}
-        </Badge>
-      ),
+      cell: (u) =>
+        // Invited, but hasn't opened the link and created a password yet.
+        u.invitePending && u.isActive ? (
+          <span title="Invitation sent. They haven't created their password yet.">
+            <TonePill tone="amber" label="Pending" />
+          </span>
+        ) : (
+          <Badge
+            variant={u.isActive ? "default" : "secondary"}
+            className={u.isActive ? "bg-emerald-600 text-white" : ""}
+          >
+            {u.isActive ? "Active" : "Inactive"}
+          </Badge>
+        ),
     },
     {
       header: "Actions",

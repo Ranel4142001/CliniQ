@@ -170,10 +170,12 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
       const { page = 1, pageSize = 10, search, role } = params;
       const { skip, take } = getPaginationSkipTake(page, pageSize);
 
-      const [items, total] = await Promise.all([
+      const [profiles, total] = await Promise.all([
         authRepository.listProfiles({ skip, take, search, role }),
         authRepository.countProfiles({ search, role }),
       ]);
+      const pending = await identityProvider.findPendingInvites(profiles.map((p) => p.authId));
+      const items = profiles.map((p) => ({ ...p, invitePending: pending.has(p.authId) }));
 
       return buildPaginatedResponse(items, total, page, pageSize);
     },

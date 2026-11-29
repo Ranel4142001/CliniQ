@@ -9,6 +9,8 @@ export interface UserProfile {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  /** User list only: invited, but has not created a password yet. */
+  invitePending?: boolean;
   /** Present when the profile was fetched with the patient relation included. */
   patient?: {
     id: string;

@@ -6,7 +6,10 @@
 const KEY = "clinicbase.welcome";
 
 export interface WelcomeMessage {
+  /** e.g. "Welcome back" */
   title: string;
+  /** Shown after the title in the brand colour. */
+  name?: string;
   subtitle?: string;
 }
 
