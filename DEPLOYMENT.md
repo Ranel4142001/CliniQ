@@ -104,3 +104,26 @@ Supabase pauses free-plan projects after about 7 days without activity. When tha
   The health check runs a `SELECT 1`, which keeps the project active.
 - If the project is paused anyway, open the Supabase dashboard, select the project
   (`cliniq-sg`, ap-southeast-1) and click **Restore project**. It takes a few minutes.
+
+## Database backups
+
+Run a backup **before every production migration**, and regularly:
+
+```bash
+npm run db:backup -w backend
+```
+
+- Writes a compressed file such as `~/clinicbase-backups/clinicbase-2026-11-30-0004.dump`
+  (override the folder with `BACKUP_DIR`). It is **outside the repository** and readable only by
+  you (`chmod 600`), because it contains patient data. Never commit or share it.
+- Covers the app data (`public` schema) and the sign-in accounts (Supabase `auth` schema).
+- Needs `pg_dump` 17 or newer (the Supabase server is PostgreSQL 17). Install
+  `postgresql-client-18`, or set `PG_DUMP` to its path.
+
+Restore into an **empty** database (for example a fresh Supabase project), never over live data:
+
+```bash
+pg_restore --no-owner --no-privileges -d "<connection url>" ~/clinicbase-backups/<file>.dump
+```
+
+Order for a production database change: **back up → `npm run db:migrate -w backend` → release.**
