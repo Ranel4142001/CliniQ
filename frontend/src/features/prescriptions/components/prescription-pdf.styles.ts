@@ -1,4 +1,5 @@
 import { StyleSheet } from "@react-pdf/renderer";
+import { PDF_BRAND, pdfHeading, pdfSubheading } from "@/components/pdf/pdf-theme";
 
 export const pdfStyles = StyleSheet.create({
   rxHeader: {
@@ -9,16 +10,8 @@ export const pdfStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#e2e8f0",
   },
-  rxTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#0f172a",
-  },
-  rxMeta: {
-    fontSize: 9,
-    color: "#64748b",
-    marginTop: 2,
-  },
+  rxTitle: pdfHeading(16),
+  rxMeta: pdfSubheading,
   section: {
     marginBottom: 14,
     padding: 10,
@@ -51,10 +44,8 @@ export const pdfStyles = StyleSheet.create({
     marginTop: 1,
   },
   symbolRx: {
-    fontSize: 22,
-    fontWeight: "bold",
+    ...pdfHeading(22, PDF_BRAND),
     fontFamily: "Helvetica",
-    color: "#2563eb",
     marginBottom: 8,
   },
   table: {

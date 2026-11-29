@@ -1,4 +1,5 @@
 import { StyleSheet } from "@react-pdf/renderer";
+import { pdfHeading, pdfSubheading } from "@/components/pdf/pdf-theme";
 
 export const reportPdfStyles = StyleSheet.create({
   reportHeader: {
@@ -7,16 +8,8 @@ export const reportPdfStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#e2e8f0",
   },
-  reportTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#0f172a",
-  },
-  reportMeta: {
-    fontSize: 9,
-    color: "#64748b",
-    marginTop: 2,
-  },
+  reportTitle: pdfHeading(16),
+  reportMeta: pdfSubheading,
   table: {
     marginTop: 8,
     marginBottom: 16,
