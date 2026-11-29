@@ -4,7 +4,8 @@ import React, { ReactNode, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/layout/AppShell";
-import { WelcomePopup } from "@/components/feedback/WelcomePopup";
+import { showPopup } from "@/lib/popup";
+import { takeWelcome } from "@/lib/welcome";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { notify } from "@/lib/notify";
@@ -36,6 +37,14 @@ export function AppShellClient({ children }: { children: ReactNode }) {
   // contact, consent) before using the clinic. Applies on every sign-in, not only right
   // after registering, because with email confirmation the first sign-in comes later.
   const needsCredentialForm = user?.role === ROLES.PATIENT && !user.patient;
+
+  // Greet once on arrival after signing in (queued by the sign-in page).
+  const isReady = Boolean(user) && !needsCredentialForm;
+  useEffect(() => {
+    if (!isReady) return;
+    const welcome = takeWelcome();
+    if (welcome) showPopup({ variant: "success", ...welcome }, 2200);
+  }, [isReady]);
   useEffect(() => {
     if (needsCredentialForm) router.replace(ROUTES.ONBOARDING);
   }, [needsCredentialForm, router]);
@@ -70,16 +79,12 @@ export function AppShellClient({ children }: { children: ReactNode }) {
   }
 
   return (
-    <>
-      <AppShell
-        user={{ fullName: user.fullName, email: user.email, role: user.role }}
-        onLogout={handleLogout}
-        navBadges={{ [ROUTES.MESSAGES]: unreadMessages }}
-      >
-        {children}
-      </AppShell>
-      {/* Outside the shell, so the page's entry animation can't affect its position. */}
-      <WelcomePopup />
-    </>
+    <AppShell
+      user={{ fullName: user.fullName, email: user.email, role: user.role }}
+      onLogout={handleLogout}
+      navBadges={{ [ROUTES.MESSAGES]: unreadMessages }}
+    >
+      {children}
+    </AppShell>
   );
 }

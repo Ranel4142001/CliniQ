@@ -3,6 +3,7 @@
 import React, { useState, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
+import { CenterPopup } from "@/components/feedback/CenterPopup";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -25,6 +26,8 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       {children}
       <Toaster position="top-right" richColors />
+      {/* Success/failure pop-up: at the root, so it survives page changes. */}
+      <CenterPopup />
     </QueryClientProvider>
   );
 }
