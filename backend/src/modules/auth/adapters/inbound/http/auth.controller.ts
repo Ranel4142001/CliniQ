@@ -25,19 +25,25 @@ export const authController = new Hono();
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 const ONE_HOUR = 60 * 60 * 1000;
 
-// Limit password guessing per address and per targeted account.
+// Guessing is limited per targeted account; the per-address ceiling is only a generous backstop,
+// because one address can be shared by a whole clinic (or by the hosting proxy).
 const loginLimit = rateLimit({
   name: "login",
-  max: 10,
   windowMs: FIFTEEN_MINUTES,
-  extraKeys: async (c) => {
+  maxPerAccount: 10,
+  maxPerAddress: 200,
+  accountKeys: async (c) => {
     const email = await getBodyEmail(c);
     return [email && `email:${email}`];
   },
 });
-const registerLimit = rateLimit({ name: "register", max: 5, windowMs: ONE_HOUR });
+const registerLimit = rateLimit({ name: "register", windowMs: ONE_HOUR, maxPerAddress: 50 });
 // Email and password changes re-check the current password, so they are guessable too.
-const passwordCheckLimit = rateLimit({ name: "password-check", max: 5, windowMs: FIFTEEN_MINUTES });
+const passwordCheckLimit = rateLimit({
+  name: "password-check",
+  windowMs: FIFTEEN_MINUTES,
+  maxPerAddress: 50,
+});
 
 authController.post(
   "/api/auth/login",

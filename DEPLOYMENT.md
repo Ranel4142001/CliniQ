@@ -2,10 +2,10 @@
 
 ClinicBase runs as **two services**:
 
-| Service | What it is | Public? |
-| --- | --- | --- |
-| `frontend` | Next.js app. Serves pages and proxies `/api/*` to the backend | Yes (port 3000) |
-| `backend` | Node.js (Hono) API. Talks to PostgreSQL and Supabase | No, only the frontend should reach it |
+| Service    | What it is                                                    | Public?                               |
+| ---------- | ------------------------------------------------------------- | ------------------------------------- |
+| `frontend` | Next.js app. Serves pages and proxies `/api/*` to the backend | Yes (port 3000)                       |
+| `backend`  | Node.js (Hono) API. Talks to PostgreSQL and Supabase          | No, only the frontend should reach it |
 
 The frontend forwards `/api/*` to the backend through `BACKEND_URL`. It is read at **build** time, so redeploy the frontend after changing it.
 
@@ -65,6 +65,7 @@ docker compose ps
 (Railway, Render, Fly.io, a VPS…) with the backend environment variables. Expose it over HTTPS.
 
 **Frontend on Vercel:**
+
 1. Import the repository and set **Root Directory** to `frontend`. `frontend/vercel.json` installs from the monorepo root.
 2. Environment variables: `BACKEND_URL` (the backend's HTTPS URL), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 3. Deploy.
@@ -93,3 +94,13 @@ Created by the seed script:
 - **Password:** the `SEED_ADMIN_PASSWORD` you set (no default is shipped)
 
 Sign in and change it, then create staff accounts from **Users**.
+
+## Keeping the free Supabase project awake
+
+Supabase pauses free-plan projects after about 7 days without activity. When that happens,
+`/api/health` returns `503 {"database":"unreachable"}` and nobody can sign in.
+
+- `backend/vercel.json` schedules a Vercel cron job that calls `/api/health` daily at 02:00 UTC.
+  The health check runs a `SELECT 1`, which keeps the project active.
+- If the project is paused anyway, open the Supabase dashboard, select the project
+  (`cliniq-sg`, ap-southeast-1) and click **Restore project**. It takes a few minutes.

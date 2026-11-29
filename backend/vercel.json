@@ -3,5 +3,11 @@
   "framework": null,
   "installCommand": "cd .. && npm ci",
   "buildCommand": "node scripts/build-vercel.mjs",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "crons": [
+    {
+      "path": "/api/health",
+      "schedule": "0 2 * * *"
+    }
+  ]
 }

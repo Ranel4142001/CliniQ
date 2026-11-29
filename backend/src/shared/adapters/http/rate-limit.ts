@@ -65,24 +65,41 @@ export async function getBodyEmail(c: Context): Promise<string | null> {
 
 interface RateLimitOptions {
   name: string;
-  max: number;
   windowMs: number;
-  /** Extra keys to limit on besides the client IP (e.g. the targeted account's email). */
-  extraKeys?: (c: Context) => Promise<Array<string | null>>;
+  /**
+   * Ceiling per client address. Keep it generous: behind proxies many people can share one
+   * address (a clinic's network, or the hosting proxy itself), and a tight per-address limit
+   * would lock all of them out together.
+   */
+  maxPerAddress: number;
+  /** Tighter limit per targeted account (e.g. the email being signed in to). */
+  maxPerAccount?: number;
+  /** The account key(s) of this request, e.g. `email:<address>`. */
+  accountKeys?: (c: Context) => Promise<Array<string | null>>;
 }
 
-/** Hono middleware: rejects with 429 once any of the request's keys exceeds the limit. */
-export function rateLimit({ name, max, windowMs, extraKeys }: RateLimitOptions): MiddlewareHandler {
-  const limiter = createAttemptLimiter(max, windowMs);
+/** Hono middleware: rejects with 429 once the address or the targeted account exceeds its limit. */
+export function rateLimit({
+  name,
+  windowMs,
+  maxPerAddress,
+  maxPerAccount,
+  accountKeys,
+}: RateLimitOptions): MiddlewareHandler {
+  const byAddress = createAttemptLimiter(maxPerAddress, windowMs);
+  const byAccount = maxPerAccount ? createAttemptLimiter(maxPerAccount, windowMs) : null;
 
   return async (c, next) => {
-    const keys = [`ip:${getClientIp(c)}`, ...((await extraKeys?.(c)) ?? [])].filter(
-      (key): key is string => Boolean(key)
-    );
-    const waits = keys.map((key) => limiter.hit(`${name}:${key}`)).filter((s) => s !== null);
+    const waits = [byAddress.hit(`${name}:ip:${getClientIp(c)}`)];
+    if (byAccount && accountKeys) {
+      for (const key of await accountKeys(c)) {
+        if (key) waits.push(byAccount.hit(`${name}:${key}`));
+      }
+    }
+    const blocked = waits.filter((s): s is number => s !== null);
 
-    if (waits.length > 0) {
-      const retryAfter = Math.max(...waits);
+    if (blocked.length > 0) {
+      const retryAfter = Math.max(...blocked);
       c.header("Retry-After", String(retryAfter));
       c.header("Cache-Control", "private, no-store");
       return c.json(
