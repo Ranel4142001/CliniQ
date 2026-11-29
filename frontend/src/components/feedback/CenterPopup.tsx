@@ -7,23 +7,40 @@ import { dismissPopup, getPopup, subscribePopup, type PopupVariant } from "@/lib
 
 const EXIT_MS = 260;
 
-/** Colours per outcome: brand teal for success, red for failure. */
+/**
+ * Colours per outcome. Success celebrates in brand teal. Failure follows the usual error style:
+ * a soft rose tint with one red accent (the icon) and the message in normal text, which reads
+ * calmly and is easier on the eyes than large areas of saturated red.
+ */
 const VARIANT_STYLES: Record<
   PopupVariant,
-  { band: string; ring: string; badge: string; accent: string; Icon: typeof Check }
+  {
+    band: string;
+    /** White grid texture; only shows on the dark band. */
+    grid: boolean;
+    border: string;
+    ring: string;
+    badge: string;
+    accent: string;
+    Icon: typeof Check;
+  }
 > = {
   success: {
     band: "from-primary via-primary to-teal-800",
+    grid: true,
+    border: "border-border/70",
     ring: "bg-primary/25",
     badge: "bg-primary text-primary-foreground",
     accent: "text-primary",
     Icon: Check,
   },
   error: {
-    band: "from-destructive via-destructive to-rose-800",
-    ring: "bg-destructive/25",
-    badge: "bg-destructive text-destructive-foreground",
-    accent: "text-destructive",
+    band: "from-rose-50 via-rose-50 to-rose-100",
+    grid: false,
+    border: "border-rose-200",
+    ring: "bg-rose-200/60",
+    badge: "bg-rose-100 text-rose-600",
+    accent: "text-rose-600",
     Icon: X,
   },
 };
@@ -81,12 +98,12 @@ export function CenterPopup() {
         title="Click to dismiss"
         className={cn(
           "pointer-events-auto relative w-full max-w-sm cursor-pointer overflow-hidden rounded-3xl border bg-card text-center shadow-card-hover",
-          isError ? "border-destructive/30" : "border-border/70",
+          style.border,
           leaving ? "animate-welcome-out" : "animate-welcome-in"
         )}
       >
         <div className={cn("relative h-20 bg-gradient-to-br", style.band)}>
-          <div aria-hidden="true" className="auth-grid absolute inset-0" />
+          {style.grid && <div aria-hidden="true" className="auth-grid absolute inset-0" />}
         </div>
         <span className="relative -mt-9 inline-flex h-[4.5rem] w-[4.5rem] items-center justify-center">
           <span className={cn("absolute inset-0 animate-welcome-ring rounded-full", style.ring)} />
@@ -99,11 +116,17 @@ export function CenterPopup() {
           </span>
         </span>
         <div className="px-7 pb-7 pt-3">
-          <p className="sr-only">{isError ? "Error:" : "Success:"}</p>
+          {isError ? (
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-rose-600">
+              Something went wrong
+            </p>
+          ) : (
+            <p className="sr-only">Success:</p>
+          )}
           <p
             className={cn(
-              "text-balance text-lg font-bold tracking-tight",
-              isError ? "text-destructive" : "text-foreground"
+              "text-balance tracking-tight text-foreground",
+              isError ? "text-base font-semibold" : "text-lg font-bold"
             )}
           >
             {popup.title}
