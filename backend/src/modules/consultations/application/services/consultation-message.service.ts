@@ -30,6 +30,14 @@ function canSendIn(context: Pick<ChatContext, "status">): boolean {
   return context.status === "CONFIRMED";
 }
 
+/** Why the chat is closed, by visit status (it is open only while the visit is confirmed). */
+const CLOSED_REASONS: Record<string, string> = {
+  PENDING: "Chat opens once the clinic confirms this visit.",
+  COMPLETED: "This visit is complete. The conversation is kept for your records.",
+  CANCELLED: "This visit was cancelled. The conversation is kept for your records.",
+  NO_SHOW: "This visit was marked as missed. The conversation is kept for your records.",
+};
+
 function toConversation(row: ConversationRecord, userId: string): ChatConversationDTO {
   const { patient, lastMessage } = row;
   return {
@@ -63,7 +71,10 @@ function getCounterpartId(context: ChatContext, userId: string): string | null {
   return context.clinicianId === userId ? context.patient.profileId : context.clinicianId;
 }
 
-function getLastMessageAt(messages: ConsultationMessageDTO[], senderId: string | null): Date | null {
+function getLastMessageAt(
+  messages: ConsultationMessageDTO[],
+  senderId: string | null
+): Date | null {
   const last = messages.findLast((message) => message.sender.id === senderId);
   return last ? new Date(last.createdAt) : null;
 }
@@ -92,7 +103,10 @@ export function createConsultationMessageService({
   return {
     /** The Messages inbox. Scoped to the caller in the query, so no per-row ownership check is needed. */
     async listConversations(user: { id: string }): Promise<ChatConversationDTO[]> {
-      const rows = await consultationMessageRepository.listConversations(user.id, CHAT_CONFIG.INBOX_LIMIT);
+      const rows = await consultationMessageRepository.listConversations(
+        user.id,
+        CHAT_CONFIG.INBOX_LIMIT
+      );
       return rows.map((row) => toConversation(row, user.id)).sort(byLatestActivity);
     },
 
@@ -103,13 +117,17 @@ export function createConsultationMessageService({
       const now = new Date();
       const [messages, presence] = await Promise.all([
         consultationMessageRepository.listRecent(appointmentId, CHAT_CONFIG.HISTORY_LIMIT),
-        counterpartId ? consultationMessageRepository.findPresence(appointmentId, counterpartId) : null,
+        counterpartId
+          ? consultationMessageRepository.findPresence(appointmentId, counterpartId)
+          : null,
         consultationMessageRepository.savePresence(appointmentId, user.id, { lastSeenAt: now }),
       ]);
       const lastMessageAt = getLastMessageAt(messages, counterpartId);
+      const canSend = canSendIn(context);
       return {
         messages,
-        canSend: canSendIn(context),
+        canSend,
+        ...(canSend ? {} : { readOnlyReason: CLOSED_REASONS[context.status] }),
         counterpart: getCounterpartStatus(presence, lastMessageAt, now),
       };
     },

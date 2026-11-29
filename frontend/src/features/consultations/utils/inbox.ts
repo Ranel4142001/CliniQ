@@ -74,7 +74,10 @@ export function fromFrontDeskThread(t: FrontDeskThreadDTO, viewerIsPatient: bool
     preview: viewerIsPatient
       ? getPreview(t.lastMessage, "You", "Questions about bookings, payments or pickups")
       : getPreview(t.lastMessage, "Clinic", "No messages yet"),
-    meta: viewerIsPatient ? "Clinic staff" : t.patientNo,
+    // Clinic side: who handles it, so admins can spot threads still waiting to be assigned.
+    meta: viewerIsPatient
+      ? "Clinic staff"
+      : `${t.patientNo} · ${t.assignee ? `Handled by ${t.assignee.fullName}` : "Unassigned"}`,
     lastMessageAt: t.lastMessage?.createdAt ?? null,
     unreadCount: t.unreadCount,
     isFrontDesk: true,

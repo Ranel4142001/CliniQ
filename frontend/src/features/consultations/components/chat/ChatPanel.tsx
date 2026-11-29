@@ -25,6 +25,12 @@ interface ChatPanelProps {
   isCounterpartTyping?: boolean;
   emptyHint?: string;
   readOnlyReason?: string;
+  /** Which messages sit on the viewer's side (default: the viewer's own). */
+  isOwnSide?: (message: ChatMessageView) => boolean;
+  /** Label messages from other people with their name and role (shared inboxes). */
+  showSenderNames?: boolean;
+  /** Extra controls under the header (e.g. who handles this conversation). */
+  toolbar?: ReactNode;
   /**
    * "panel": fixed-height box inside a page. "page": fills its container (full-screen chat).
    * "inbox": borderless, fills the right pane of the Messages page.
@@ -48,6 +54,9 @@ export function ChatPanel({
   isCounterpartTyping = false,
   emptyHint,
   readOnlyReason,
+  isOwnSide,
+  showSenderNames,
+  toolbar,
   variant = "panel",
   className,
 }: ChatPanelProps) {
@@ -63,6 +72,7 @@ export function ChatPanel({
       )}
     >
       {header}
+      {toolbar}
 
       {isLoading ? (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">
@@ -83,6 +93,8 @@ export function ChatPanel({
           counterpartName={counterpartName}
           isCounterpartTyping={isCounterpartTyping}
           emptyHint={emptyHint}
+          isOwnSide={isOwnSide}
+          showSenderNames={showSenderNames}
         />
       )}
 

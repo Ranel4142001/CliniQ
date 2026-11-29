@@ -177,4 +177,40 @@ describe("Appointment Service", () => {
     ).rejects.toThrow(ValidationError);
     expect(appointmentRepository.create).not.toHaveBeenCalled();
   });
+
+  it("leaves confirming to the front desk: a clinician cannot confirm", async () => {
+    vi.mocked(appointmentRepository.findById).mockResolvedValueOnce({
+      id: "appt-1",
+      clinicianId: "doc-1",
+      patient: { profileId: "p-1" },
+      status: "PENDING",
+      type: "IN_PERSON",
+      scheduledAt: new Date(futureDate),
+    } as any);
+    await expect(
+      appointmentService.updateStatus("CLINICIAN", "doc-1", "appt-1", { status: "CONFIRMED" })
+    ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("stops a clinician from changing another doctor's appointment", async () => {
+    vi.mocked(appointmentRepository.findById).mockResolvedValue({
+      id: "appt-1",
+      clinicianId: "doc-1",
+      patient: { profileId: "p-1" },
+      status: "CONFIRMED",
+      type: "IN_PERSON",
+      scheduledAt: new Date(futureDate),
+    } as any);
+    await expect(
+      appointmentService.updateStatus("CLINICIAN", "doc-2", "appt-1", {
+        status: "CANCELLED",
+        cancelReason: "Not mine",
+      })
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      appointmentService.rescheduleAppointment("CLINICIAN", "doc-2", "appt-1", {
+        scheduledAt: futureDate,
+      })
+    ).rejects.toThrow(ForbiddenError);
+  });
 });

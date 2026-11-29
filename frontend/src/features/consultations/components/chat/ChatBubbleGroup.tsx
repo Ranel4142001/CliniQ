@@ -12,6 +12,8 @@ interface ChatBubbleGroupProps {
   isMine: boolean;
   receipt: ChatReceipt | null;
   counterpartName: string;
+  /** Who sent it, shown above the group (shared inboxes). */
+  senderLabel?: string;
 }
 
 /** Up to a few emoji and nothing else, e.g. "👍" or "🙏😊". Shown large, without a bubble. */
@@ -45,7 +47,10 @@ function MessageBody({
   const title = formatDateTime(message.createdAt, TOOLTIP_FORMAT);
   if (isEmojiOnly(message.body)) {
     return (
-      <p title={title} className={cn("px-1 text-4xl leading-tight", message.isPending && "opacity-60")}>
+      <p
+        title={title}
+        className={cn("px-1 text-4xl leading-tight", message.isPending && "opacity-60")}
+      >
         {message.body}
       </p>
     );
@@ -68,7 +73,11 @@ function MessageBody({
   );
 }
 
-function Receipt({ message, receipt, counterpartName }: {
+function Receipt({
+  message,
+  receipt,
+  counterpartName,
+}: {
   message: ChatMessageView;
   receipt: ChatReceipt | null;
   counterpartName: string;
@@ -99,20 +108,31 @@ export function ChatBubbleGroup({
   isMine,
   receipt,
   counterpartName,
+  senderLabel,
 }: ChatBubbleGroupProps) {
   return (
     <div className={cn("flex items-end gap-2", isMine ? "justify-end" : "justify-start")}>
       {!isMine && <ChatAvatar name={sender.fullName} className="mb-0.5 h-7 w-7 text-[10px]" />}
 
-      <div className={cn("flex max-w-[75%] flex-col gap-0.5", isMine ? "items-end" : "items-start")}>
+      <div
+        className={cn("flex max-w-[75%] flex-col gap-0.5", isMine ? "items-end" : "items-start")}
+      >
+        {senderLabel && (
+          <span className="px-1 text-[11px] font-medium text-muted-foreground">{senderLabel}</span>
+        )}
         {messages.map((message, index) => (
-          <div key={message.id} className={cn("flex flex-col", isMine ? "items-end" : "items-start")}>
+          <div
+            key={message.id}
+            className={cn("flex flex-col", isMine ? "items-end" : "items-start")}
+          >
             <MessageBody
               message={message}
               isMine={isMine}
               corners={getBubbleCorners(isMine, index, messages.length)}
             />
-            {isMine && <Receipt message={message} receipt={receipt} counterpartName={counterpartName} />}
+            {isMine && (
+              <Receipt message={message} receipt={receipt} counterpartName={counterpartName} />
+            )}
           </div>
         ))}
       </div>

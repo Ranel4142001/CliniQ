@@ -1,10 +1,7 @@
 import { differenceInCalendarDays } from "date-fns";
 import { CHAT_CONFIG } from "@backend/contracts";
 import { formatDateTime, toManilaTime } from "@/lib/date";
-import type {
-  ChatParticipant,
-  ConsultationMessageDTO,
-} from "@backend/contracts";
+import type { ChatParticipant, ConsultationMessageDTO } from "@backend/contracts";
 
 export interface ChatMessageView extends ConsultationMessageDTO {
   isPending?: boolean;
@@ -12,7 +9,13 @@ export interface ChatMessageView extends ConsultationMessageDTO {
 
 export type ChatItem =
   | { kind: "divider"; key: string; label: string }
-  | { kind: "group"; key: string; isMine: boolean; sender: ChatParticipant; messages: ChatMessageView[] };
+  | {
+      kind: "group";
+      key: string;
+      isMine: boolean;
+      sender: ChatParticipant;
+      messages: ChatMessageView[];
+    };
 
 /** Delivery state of the current user's latest message, shown under it Messenger-style. */
 export interface ChatReceipt {
@@ -31,12 +34,16 @@ function toTime(value: Date | string): number {
 
 function startsNewGroup(prev: ChatMessageView | undefined, next: ChatMessageView): boolean {
   if (!prev) return true;
-  return prev.sender.id !== next.sender.id || toTime(next.createdAt) - toTime(prev.createdAt) > GROUP_WINDOW_MS;
+  return (
+    prev.sender.id !== next.sender.id ||
+    toTime(next.createdAt) - toTime(prev.createdAt) > GROUP_WINDOW_MS
+  );
 }
 
 function needsTimestamp(prev: ChatMessageView | undefined, next: ChatMessageView): boolean {
   if (!prev) return true;
-  const isSameDay = differenceInCalendarDays(toManilaTime(next.createdAt), toManilaTime(prev.createdAt)) === 0;
+  const isSameDay =
+    differenceInCalendarDays(toManilaTime(next.createdAt), toManilaTime(prev.createdAt)) === 0;
   return !isSameDay || toTime(next.createdAt) - toTime(prev.createdAt) > TIMESTAMP_GAP_MS;
 }
 
@@ -55,14 +62,20 @@ export function formatChatTimestamp(date: Date | string, now: Date | string = ne
 export function groupMessages(
   messages: ChatMessageView[],
   currentUserId: string,
-  now: Date | string = new Date()
+  now: Date | string = new Date(),
+  /** Which messages sit on the viewer's side. Default: the viewer's own. */
+  isOwnSide: (message: ChatMessageView) => boolean = (m) => m.sender.id === currentUserId
 ): ChatItem[] {
   const items: ChatItem[] = [];
   let prev: ChatMessageView | undefined;
 
   for (const message of messages) {
     if (needsTimestamp(prev, message)) {
-      items.push({ kind: "divider", key: `ts-${message.id}`, label: formatChatTimestamp(message.createdAt, now) });
+      items.push({
+        kind: "divider",
+        key: `ts-${message.id}`,
+        label: formatChatTimestamp(message.createdAt, now),
+      });
       prev = undefined;
     }
 
@@ -71,7 +84,7 @@ export function groupMessages(
       items.push({
         kind: "group",
         key: `group-${message.id}`,
-        isMine: message.sender.id === currentUserId,
+        isMine: isOwnSide(message),
         sender: message.sender,
         messages: [message],
       });

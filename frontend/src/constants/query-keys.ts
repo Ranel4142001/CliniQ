@@ -21,6 +21,7 @@ export const QUERY_KEYS = {
   FRONT_DESK: {
     threads: ["front-desk", "threads"] as const,
     chat: (patientId: string) => ["front-desk", "chat", patientId] as const,
+    assignees: ["front-desk", "assignees"] as const,
   },
   MEDICINES: {
     all: ["medicines"] as const,

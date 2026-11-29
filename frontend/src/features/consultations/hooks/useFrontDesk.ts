@@ -5,7 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { QUERY_KEYS } from "@/constants/query-keys";
 import { CHAT_CONFIG, ROLES } from "@backend/contracts";
-import type { ChatParticipant, FrontDeskChatDTO, FrontDeskThreadDTO } from "@backend/contracts";
+import type {
+  ChatParticipant,
+  FrontDeskAssigneeDTO,
+  FrontDeskChatDTO,
+  FrontDeskThreadDTO,
+} from "@backend/contracts";
+import { useApiMutation } from "@/hooks/useApiMutation";
 import type { ChatMessageView } from "@/features/consultations/utils/group-messages";
 import {
   useChatThread,
@@ -31,7 +37,8 @@ function frontDeskEndpoints(patientId: string): ChatThreadEndpoints {
 export function useFrontDeskThreads(enabled = true) {
   return useQuery({
     queryKey: QUERY_KEYS.FRONT_DESK.threads,
-    queryFn: async () => (await apiClient.get<FrontDeskThreadDTO[]>("/api/front-desk/threads")).data,
+    queryFn: async () =>
+      (await apiClient.get<FrontDeskThreadDTO[]>("/api/front-desk/threads")).data,
     enabled,
     refetchInterval: (query) =>
       query.state.status === "error" ? false : CHAT_CONFIG.INBOX_POLL_INTERVAL_MS,
@@ -47,10 +54,41 @@ export function useSendFrontDeskMessage(patientId: string, currentUser: ChatPart
 }
 
 /** Incoming means from the other side: the patient (for staff) or any staff member (for the patient). */
-export function useMarkFrontDeskRead(patientId: string, messages: ChatMessageView[], viewerIsPatient: boolean) {
+export function useMarkFrontDeskRead(
+  patientId: string,
+  messages: ChatMessageView[],
+  viewerIsPatient: boolean
+) {
   const isIncoming = useCallback(
     (m: ChatMessageView) => (m.sender.role === ROLES.PATIENT) !== viewerIsPatient,
     [viewerIsPatient]
   );
   useMarkThreadRead(frontDeskEndpoints(patientId), messages, isIncoming);
+}
+
+/** Admins: everyone a thread can be assigned to (active staff and admins). */
+export function useDeskAssignees(enabled: boolean) {
+  return useQuery({
+    queryKey: QUERY_KEYS.FRONT_DESK.assignees,
+    queryFn: async () =>
+      (await apiClient.get<FrontDeskAssigneeDTO[]>("/api/front-desk/assignees")).data,
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** Admins: hand a patient's thread to a staff member, or to themselves to take over. */
+export function useAssignFrontDeskThread(patientId: string) {
+  return useApiMutation<FrontDeskAssigneeDTO, string>(
+    async (assigneeId) =>
+      (
+        await apiClient.put<FrontDeskAssigneeDTO>(`${threadUrl(patientId)}/assignment`, {
+          assigneeId,
+        })
+      ).data,
+    {
+      invalidateQueries: [QUERY_KEYS.FRONT_DESK.chat(patientId), QUERY_KEYS.FRONT_DESK.threads],
+      successMessage: (assignee) => `Conversation assigned to ${assignee.fullName}.`,
+    }
+  );
 }

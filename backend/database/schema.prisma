@@ -61,15 +61,17 @@ model Profile {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  patient                 Patient?
-  clinicianAppointments   Appointment[]              @relation("ClinicianAppointments")
-  clinicianConsultations  Consultation[]             @relation("ClinicianConsultations")
-  clinicianPrescriptions  Prescription[]             @relation("ClinicianPrescriptions")
-  performedStockMovements StockMovement[]
-  auditLogs               AuditLog[]
-  sentMessages            ConsultationMessage[]      @relation("SentConsultationMessages")
-  chatPresences           ConsultationChatPresence[]
-  sentFrontDeskMessages   FrontDeskMessage[]         @relation("SentFrontDeskMessages")
+  patient                  Patient?
+  clinicianAppointments    Appointment[]              @relation("ClinicianAppointments")
+  clinicianConsultations   Consultation[]             @relation("ClinicianConsultations")
+  clinicianPrescriptions   Prescription[]             @relation("ClinicianPrescriptions")
+  performedStockMovements  StockMovement[]
+  auditLogs                AuditLog[]
+  sentMessages             ConsultationMessage[]      @relation("SentConsultationMessages")
+  chatPresences            ConsultationChatPresence[]
+  sentFrontDeskMessages    FrontDeskMessage[]         @relation("SentFrontDeskMessages")
+  frontDeskAssignments     FrontDeskAssignment[]      @relation("FrontDeskAssignee")
+  frontDeskAssignmentsMade FrontDeskAssignment[]      @relation("FrontDeskAssigner")
 }
 
 model Patient {
@@ -96,10 +98,11 @@ model Patient {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  appointments      Appointment[]
-  consultations     Consultation[]
-  prescriptions     Prescription[]
-  frontDeskMessages FrontDeskMessage[]
+  appointments        Appointment[]
+  consultations       Consultation[]
+  prescriptions       Prescription[]
+  frontDeskMessages   FrontDeskMessage[]
+  frontDeskAssignment FrontDeskAssignment?
 
   @@index([lastName, firstName])
 }
@@ -194,6 +197,20 @@ model FrontDeskMessage {
   createdAt     DateTime  @default(now())
 
   @@index([patientId, createdAt])
+}
+
+/// Who at the clinic handles a patient's front-desk thread. An admin assigns it to a staff
+/// member (or to themselves to take over); only the assignee can reply. No row: unassigned.
+model FrontDeskAssignment {
+  patientId    String   @id
+  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  assigneeId   String
+  assignee     Profile  @relation("FrontDeskAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
+  assignedById String?
+  assignedBy   Profile? @relation("FrontDeskAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  assignedAt   DateTime @default(now())
+
+  @@index([assigneeId])
 }
 
 model Medicine {

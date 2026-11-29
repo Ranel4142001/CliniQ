@@ -4,7 +4,10 @@ import React from "react";
 import { ROUTES } from "@/constants/routes";
 import type { ChatParticipant } from "@backend/contracts";
 import { ChatHeader } from "@/features/consultations/components/chat/ChatHeader";
-import { ChatPanel, type ChatPanelVariant } from "@/features/consultations/components/chat/ChatPanel";
+import {
+  ChatPanel,
+  type ChatPanelVariant,
+} from "@/features/consultations/components/chat/ChatPanel";
 import {
   useConsultationChat,
   useMarkChatRead,
@@ -69,6 +72,7 @@ export function ConsultationChat({
       error={error}
       onRetry={() => refetch()}
       canSend={data?.canSend}
+      readOnlyReason={data?.readOnlyReason}
       onSend={(body) => sendMutation.mutate(body)}
       onTyping={pingTyping}
       isCounterpartTyping={data?.counterpart.isTyping ?? false}

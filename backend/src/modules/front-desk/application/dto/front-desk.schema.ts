@@ -13,3 +13,10 @@ export const sendFrontDeskMessageSchema = z.object({
 });
 
 export type SendFrontDeskMessageInput = z.infer<typeof sendFrontDeskMessageSchema>;
+
+/** Admin: who should handle a patient's front-desk thread (a staff member, or themselves). */
+export const assignFrontDeskThreadSchema = z.object({
+  assigneeId: z.string().uuid("Choose who should handle this conversation"),
+});
+
+export type AssignFrontDeskThreadInput = z.infer<typeof assignFrontDeskThreadSchema>;

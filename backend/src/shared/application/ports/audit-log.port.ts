@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   "ISSUE_PRESCRIPTION",
   "DISPENSE_PRESCRIPTION",
   "VOID_PRESCRIPTION",
+  "ASSIGN",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

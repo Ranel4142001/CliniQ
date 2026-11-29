@@ -4,6 +4,7 @@ import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { Lock } from "lucide-react";
 import { getInitials } from "@/lib/format";
 import { ChatBubbleGroup } from "@/features/consultations/components/chat/ChatBubbleGroup";
+import { ROLE_LABELS } from "@/components/layout/SidebarUserCard";
 import { TypingIndicator } from "@/features/consultations/components/chat/TypingIndicator";
 import {
   getReceipt,
@@ -21,6 +22,10 @@ interface ChatMessageListProps {
   isCounterpartTyping: boolean;
   /** Line under the name before the first message. */
   emptyHint?: string;
+  /** Which messages sit on the viewer's side (default: the viewer's own). */
+  isOwnSide?: (message: ChatMessageView) => boolean;
+  /** Label groups from other people with their name and role (shared inboxes). */
+  showSenderNames?: boolean;
 }
 
 export function ChatMessageList({
@@ -29,11 +34,16 @@ export function ChatMessageList({
   counterpartName,
   isCounterpartTyping,
   emptyHint,
+  isOwnSide,
+  showSenderNames = false,
 }: ChatMessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isFollowingRef = useRef(true);
 
-  const items = useMemo(() => groupMessages(messages, currentUserId), [messages, currentUserId]);
+  const items = useMemo(
+    () => groupMessages(messages, currentUserId, new Date(), isOwnSide),
+    [messages, currentUserId, isOwnSide]
+  );
   const receipt = useMemo(() => getReceipt(messages, currentUserId), [messages, currentUserId]);
   const lastMessage = messages[messages.length - 1];
 
@@ -92,6 +102,11 @@ export function ChatMessageList({
             sender={item.sender}
             messages={item.messages}
             isMine={item.isMine}
+            senderLabel={
+              showSenderNames && item.sender.id !== currentUserId
+                ? `${item.sender.fullName} · ${ROLE_LABELS[item.sender.role] ?? item.sender.role}`
+                : undefined
+            }
             receipt={receipt}
             counterpartName={counterpartName}
           />

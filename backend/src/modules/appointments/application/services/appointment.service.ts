@@ -96,6 +96,13 @@ function resolveMeetingUrl(
   return role !== "PATIENT" && requested !== undefined ? requested : current;
 }
 
+/** Clinicians manage only their own visits; other doctors' schedules are not theirs to change. */
+function assertOwnIfClinician(role: Role, profileId: string, appt: { clinicianId: string }): void {
+  if (role === "CLINICIAN" && appt.clinicianId !== profileId) {
+    throw new ForbiddenError("You can only manage your own appointments.");
+  }
+}
+
 export interface AppointmentServiceDeps {
   appointmentRepository: AppointmentRepositoryPort;
   patientDirectory: PatientLookupPort;
@@ -291,6 +298,7 @@ export function createAppointmentService({
       if (currentRole === "PATIENT" && appt.patient.profileId !== currentProfileId) {
         throw new ForbiddenError("You may only reschedule your own appointments.");
       }
+      assertOwnIfClinician(currentRole, currentProfileId, appt);
 
       if (appt.status !== "PENDING" && appt.status !== "CONFIRMED") {
         throw new ValidationError(`Cannot reschedule an appointment with status ${appt.status}.`);
@@ -357,6 +365,11 @@ export function createAppointmentService({
         if (input.status !== "CANCELLED") {
           throw new ForbiddenError("Patients may only cancel their appointments.");
         }
+      }
+      assertOwnIfClinician(currentRole, currentProfileId, appt);
+      // The front desk (or an admin) confirms: they manage the schedule and the meeting links.
+      if (currentRole === "CLINICIAN" && input.status === "CONFIRMED") {
+        throw new ForbiddenError("Appointments are confirmed by the front desk.");
       }
 
       const meetingUrl = resolveMeetingUrl(currentRole, input.meetingUrl, appt.meetingUrl);

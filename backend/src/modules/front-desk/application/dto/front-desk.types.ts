@@ -17,12 +17,27 @@ export interface FrontDeskThreadDTO {
   lastMessage: { body: string; createdAt: Date | string; isMine: boolean } | null;
   /** Messages from the other side not yet read by the viewer's side. */
   unreadCount: number;
+  /** Clinic side only: who handles this thread (null: unassigned). Hidden from patients. */
+  assignee?: FrontDeskAssigneeDTO | null;
+}
+
+/** The staff member or admin handling a patient's thread. */
+export interface FrontDeskAssigneeDTO {
+  id: string;
+  fullName: string;
+  role: Role;
 }
 
 export interface FrontDeskChatDTO {
   messages: FrontDeskMessageDTO[];
-  /** False when the patient has no ClinicBase account, so nobody could read a reply. */
+  /** Whether the viewer may reply here (see readOnlyReason when false). */
   canSend: boolean;
+  /** Why the viewer can't reply: no patient account, or the thread is handled by someone else. */
+  readOnlyReason?: string;
+  /** Clinic side only: who handles this thread (null: unassigned). */
+  assignee?: FrontDeskAssigneeDTO | null;
+  /** Admins: may (re)assign the thread, including to themselves to take over. */
+  canAssign?: boolean;
   patientName: string;
   patientNo: string;
 }

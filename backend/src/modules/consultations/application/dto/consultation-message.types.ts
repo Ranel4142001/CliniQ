@@ -35,7 +35,9 @@ export interface ChatCounterpartStatusDTO {
 
 export interface ConsultationChatDTO {
   messages: ConsultationMessageDTO[];
-  /** False once the appointment is no longer CONFIRMED; the thread becomes read-only. */
+  /** True only while the appointment is CONFIRMED. */
   canSend: boolean;
+  /** When canSend is false: why, in words for the person reading it. */
+  readOnlyReason?: string;
   counterpart: ChatCounterpartStatusDTO;
 }

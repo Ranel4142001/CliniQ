@@ -92,12 +92,26 @@ describe("Consultation chat access rules", () => {
       APPOINTMENT_ID
     );
     expect(chat.canSend).toBe(false);
+    expect(chat.readOnlyReason).toContain("visit is complete");
     await expect(
       consultationMessageService.sendMessage({ id: PATIENT_PROFILE_ID }, APPOINTMENT_ID, {
         body: "Hi",
       })
     ).rejects.toThrow(ConflictError);
     expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it("tells people a pending visit's chat opens once the clinic confirms it", async () => {
+    mockContext({ status: "PENDING" });
+    vi.spyOn(consultationMessageRepository, "listRecent").mockResolvedValue([]);
+    const chat = await consultationMessageService.getChat(
+      { id: PATIENT_PROFILE_ID },
+      APPOINTMENT_ID
+    );
+    expect(chat).toMatchObject({
+      canSend: false,
+      readOnlyReason: expect.stringContaining("confirms this visit"),
+    });
   });
 
   it("records the authenticated user as sender, never a client-supplied id", async () => {
@@ -185,11 +199,13 @@ describe("Messages inbox", () => {
   });
 
   it("names the other participant and orders chats by latest message", async () => {
-    const listSpy = vi.spyOn(consultationMessageRepository, "listConversations").mockResolvedValue([
-      row("no-messages", null, "2026-11-20T02:00:00Z"),
-      row("older", "2026-11-01T02:00:00Z", "2026-11-01T02:00:00Z"),
-      row("newer", "2026-11-05T02:00:00Z", "2026-10-01T02:00:00Z"),
-    ]);
+    const listSpy = vi
+      .spyOn(consultationMessageRepository, "listConversations")
+      .mockResolvedValue([
+        row("no-messages", null, "2026-11-20T02:00:00Z"),
+        row("older", "2026-11-01T02:00:00Z", "2026-11-01T02:00:00Z"),
+        row("newer", "2026-11-05T02:00:00Z", "2026-10-01T02:00:00Z"),
+      ]);
 
     const asClinician = await consultationMessageService.listConversations({ id: CLINICIAN_ID });
     expect(listSpy).toHaveBeenCalledWith(CLINICIAN_ID, expect.any(Number));
@@ -200,7 +216,9 @@ describe("Messages inbox", () => {
       lastMessage: { isMine: false },
     });
 
-    const asPatient = await consultationMessageService.listConversations({ id: PATIENT_PROFILE_ID });
+    const asPatient = await consultationMessageService.listConversations({
+      id: PATIENT_PROFILE_ID,
+    });
     expect(asPatient[0]).toMatchObject({
       counterpartName: "Dr. Alberto Cruz, MD",
       lastMessage: { isMine: true },

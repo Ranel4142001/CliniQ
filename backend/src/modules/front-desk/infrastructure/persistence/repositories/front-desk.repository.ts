@@ -14,6 +14,8 @@ const PATIENT_SELECT = {
   lastName: true,
 } satisfies Prisma.PatientSelect;
 
+const MEMBER_SELECT = { id: true, fullName: true, role: true } satisfies Prisma.ProfileSelect;
+
 const MESSAGE_SELECT = {
   id: true,
   body: true,
@@ -41,7 +43,10 @@ export const frontDeskRepository = {
     return latest.map((row) => row.patientId);
   },
 
-  async summarizeThreads(patientIds: string[], unreadFromPatient: boolean): Promise<FrontDeskThreadRecord[]> {
+  async summarizeThreads(
+    patientIds: string[],
+    unreadFromPatient: boolean
+  ): Promise<FrontDeskThreadRecord[]> {
     if (patientIds.length === 0) return [];
     const rows = await prisma.patient.findMany({
       where: { id: { in: patientIds } },
@@ -53,16 +58,26 @@ export const frontDeskRepository = {
           take: 1,
         },
         _count: {
-          select: { frontDeskMessages: { where: { readAt: null, isFromPatient: unreadFromPatient } } },
+          select: {
+            frontDeskMessages: { where: { readAt: null, isFromPatient: unreadFromPatient } },
+          },
         },
+        frontDeskAssignment: { select: { assignee: { select: MEMBER_SELECT } } },
       },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return patientIds.flatMap((id) => {
       const row = byId.get(id);
       if (!row) return [];
-      const { frontDeskMessages, _count, ...patient } = row;
-      return [{ patient, lastMessage: frontDeskMessages[0] ?? null, unreadCount: _count.frontDeskMessages }];
+      const { frontDeskMessages, _count, frontDeskAssignment, ...patient } = row;
+      return [
+        {
+          patient,
+          assignee: frontDeskAssignment?.assignee ?? null,
+          lastMessage: frontDeskMessages[0] ?? null,
+          unreadCount: _count.frontDeskMessages,
+        },
+      ];
     });
   },
 
@@ -76,8 +91,54 @@ export const frontDeskRepository = {
     return newestFirst.reverse();
   },
 
-  async create(data: { patientId: string; senderId: string; isFromPatient: boolean; body: string }) {
+  async create(data: {
+    patientId: string;
+    senderId: string;
+    isFromPatient: boolean;
+    body: string;
+  }) {
     return prisma.frontDeskMessage.create({ data, select: MESSAGE_SELECT });
+  },
+
+  async listAssignedPatientIds(assigneeId: string) {
+    const rows = await prisma.frontDeskAssignment.findMany({
+      where: { assigneeId },
+      select: { patientId: true },
+    });
+    return rows.map((row) => row.patientId);
+  },
+
+  async findAssignee(patientId: string) {
+    const row = await prisma.frontDeskAssignment.findUnique({
+      where: { patientId },
+      select: { assignee: { select: MEMBER_SELECT } },
+    });
+    return row?.assignee ?? null;
+  },
+
+  async assign(patientId: string, assigneeId: string, assignedById: string) {
+    const row = await prisma.frontDeskAssignment.upsert({
+      where: { patientId },
+      create: { patientId, assigneeId, assignedById },
+      update: { assigneeId, assignedById, assignedAt: new Date() },
+      select: { assignee: { select: MEMBER_SELECT } },
+    });
+    return row.assignee;
+  },
+
+  async findActiveDeskMember(profileId: string) {
+    return prisma.profile.findFirst({
+      where: { id: profileId, isActive: true, role: { in: ["STAFF", "ADMIN"] } },
+      select: MEMBER_SELECT,
+    });
+  },
+
+  async listActiveDeskMembers() {
+    return prisma.profile.findMany({
+      where: { isActive: true, role: { in: ["STAFF", "ADMIN"] } },
+      select: MEMBER_SELECT,
+      orderBy: [{ role: "desc" }, { fullName: "asc" }],
+    });
   },
 
   async markRead(patientId: string, readerIsPatient: boolean) {

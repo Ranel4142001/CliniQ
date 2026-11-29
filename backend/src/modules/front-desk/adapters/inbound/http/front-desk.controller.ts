@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { requireAuth } from "@backend/modules/auth";
-import { sendFrontDeskMessageSchema } from "@backend/modules/front-desk/application/dto/front-desk.schema";
+import {
+  assignFrontDeskThreadSchema,
+  sendFrontDeskMessageSchema,
+} from "@backend/modules/front-desk/application/dto/front-desk.schema";
 import { frontDeskService } from "@backend/modules/front-desk/front-desk.module";
 import { withApiHandler } from "@backend/shared/adapters/http/api-handler";
 import { getIdParam } from "@backend/shared/adapters/http/route-params";
@@ -40,5 +43,23 @@ frontDeskController.post(
   withApiHandler(async (_req: Request, context) => {
     const user = await requireAuth(FRONT_DESK_ROLES);
     return { data: await frontDeskService.markAsRead(user, getIdParam(context)) };
+  })
+);
+
+// Admin: hand a thread to a staff member, or to themselves to take over.
+frontDeskController.put(
+  "/api/front-desk/threads/:id/assignment",
+  withApiHandler(async (req: Request, context) => {
+    const user = await requireAuth([ROLES.ADMIN]);
+    const { assigneeId } = assignFrontDeskThreadSchema.parse(await req.json());
+    return { data: await frontDeskService.assign(user, getIdParam(context), assigneeId) };
+  })
+);
+
+frontDeskController.get(
+  "/api/front-desk/assignees",
+  withApiHandler(async () => {
+    const user = await requireAuth([ROLES.ADMIN]);
+    return { data: await frontDeskService.listAssignableMembers(user) };
   })
 );
