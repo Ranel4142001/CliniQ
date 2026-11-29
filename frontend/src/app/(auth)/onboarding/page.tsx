@@ -2,16 +2,19 @@
 
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { UserCheck } from "lucide-react";
 import { PatientCredentialForm, useCreatePatient, PatientFormValues } from "@/features/patients";
 import type { CreatePatientInput } from "@backend/contracts";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { ROUTES } from "@/constants/routes";
+import { QUERY_KEYS } from "@/constants/query-keys";
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { user, isLoading } = useCurrentUser();
+  const queryClient = useQueryClient();
   const createPatientMutation = useCreatePatient();
 
   useEffect(() => {
@@ -23,6 +26,9 @@ export default function OnboardingPage() {
 
   const handleSubmit = async (formData: PatientFormValues) => {
     await createPatientMutation.mutateAsync(formData as unknown as CreatePatientInput);
+    // Load the account with its new patient record first, so the app doesn't send the
+    // patient straight back here from a stale "no record yet" copy.
+    await queryClient.refetchQueries({ queryKey: QUERY_KEYS.CURRENT_USER });
     router.push(ROUTES.DASHBOARD);
     router.refresh();
   };

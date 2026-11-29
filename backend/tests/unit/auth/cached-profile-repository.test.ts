@@ -56,4 +56,15 @@ describe("withProfileCache", () => {
     await cached.findByAuthId("auth-x");
     expect(repo.findByAuthId).toHaveBeenCalledTimes(2);
   });
+
+  it("never caches a patient who has no patient record yet, so finishing intake shows at once", async () => {
+    const { repo, cached } = setup();
+    const midIntake = { ...profile, role: "PATIENT" as const, patient: null };
+    const done = { ...midIntake, patient: { id: "pt-1", patientNo: "PT-1" } };
+    repo.findByAuthId.mockResolvedValueOnce(midIntake).mockResolvedValueOnce(done);
+
+    expect((await cached.findByAuthId("auth-1"))?.patient).toBeNull();
+    expect((await cached.findByAuthId("auth-1"))?.patient).toEqual(done.patient);
+    expect(repo.findByAuthId).toHaveBeenCalledTimes(2);
+  });
 });

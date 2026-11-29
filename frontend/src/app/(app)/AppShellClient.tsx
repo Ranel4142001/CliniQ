@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/feedback/ErrorState";
 import { notify } from "@/lib/notify";
 import { ApiError, apiClient } from "@/lib/api-client";
 import { ROUTES } from "@/constants/routes";
+import { ROLES } from "@backend/contracts";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useInbox } from "@/features/consultations";
 
@@ -29,6 +30,14 @@ export function AppShellClient({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (sessionEnded) router.replace(ROUTES.LOGIN);
   }, [sessionEnded, router]);
+
+  // Standard intake: a patient fills in the credential form (demographics, emergency
+  // contact, consent) before using the clinic. Applies on every sign-in, not only right
+  // after registering, because with email confirmation the first sign-in comes later.
+  const needsCredentialForm = user?.role === ROLES.PATIENT && !user.patient;
+  useEffect(() => {
+    if (needsCredentialForm) router.replace(ROUTES.ONBOARDING);
+  }, [needsCredentialForm, router]);
 
   const handleLogout = async () => {
     try {
@@ -55,7 +64,7 @@ export function AppShellClient({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isLoading || sessionEnded || !user) {
+  if (isLoading || sessionEnded || !user || needsCredentialForm) {
     return <LoadingState message="Loading ClinicBase…" className="min-h-screen" />;
   }
 

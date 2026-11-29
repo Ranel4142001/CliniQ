@@ -41,7 +41,10 @@ export function withProfileCache(
 
       const profile = await repository.findByAuthId(authId);
       byAuthId.delete(authId);
-      if (profile) {
+      // A patient with no patient record yet is mid-intake: their record can appear any moment
+      // (through the patients module, which this cache can't see), so always read it fresh.
+      const isMidIntake = profile?.role === "PATIENT" && !profile.patient;
+      if (profile && !isMidIntake) {
         if (byAuthId.size >= MAX_ENTRIES) byAuthId.delete(byAuthId.keys().next().value as string);
         byAuthId.set(authId, { profile, expiresAt: now() + ttlMs });
       }
