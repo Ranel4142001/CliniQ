@@ -20,8 +20,10 @@ import {
 import {
   ChangeEmailInput,
   ChangePasswordInput,
-  CreateUserInput,
+  InviteUserInput,
+  LinkSessionInput,
   LoginInput,
+  SetInitialPasswordInput,
   UpdateOwnProfileInput,
   RegisterInput,
   UpdateUserInput,
@@ -42,6 +44,19 @@ function assertCanManageUsers(role: Role) {
 }
 
 const WRONG_PASSWORD_MESSAGE = "Your current password is incorrect.";
+
+/**
+ * Sign-in methods that prove the user just opened an emailed link (Supabase records setup and
+ * recovery links as "otp"), and how long such a session may set a password.
+ */
+const SETUP_LINK_METHODS = new Set(["otp", "invite", "recovery", "magiclink"]);
+const SETUP_LINK_SESSION_MAX_AGE_SECONDS = 2 * 60 * 60;
+const EXPIRED_LINK_MESSAGE =
+  "This link is invalid or has expired. Please ask your administrator for a new one.";
+
+function providerError(message: string): AppError {
+  return new AppError(message, 502, "AUTH_PROVIDER_ERROR");
+}
 
 export interface AuthServiceDeps {
   authRepository: ProfileRepositoryPort;
@@ -68,6 +83,11 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
       // who registers a matching email take over a pre-provisioned (possibly privileged) account.
       if (await authRepository.findByEmail(authUser.email)) {
         throw new ConflictError("This email is already linked to another account");
+      }
+
+      // A deleted account's token stays valid until it expires; never re-create its profile.
+      if (!(await identityProvider.identityExists(authUser.id))) {
+        throw new UnauthorizedError("This account no longer exists");
       }
 
       return authRepository.createProfile({
@@ -162,32 +182,77 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
       return authRepository.listActiveClinicians();
     },
 
-    async createUser(currentProfile: { role: Role }, input: CreateUserInput): Promise<UserProfile> {
+    /**
+     * Invites a clinic team member: the account is created without a password, an email
+     * with a setup link is sent, and a copyable link is returned for the admin to share
+     * (e.g. when the email provider can't deliver to that address).
+     */
+    async inviteUser(currentProfile: { role: Role }, input: InviteUserInput, redirectTo: string) {
       assertCanManageUsers(currentProfile.role);
 
       if (await authRepository.findByEmail(input.email)) {
         throw new ConflictError("A user with this email address already exists");
       }
 
-      const authId = await identityProvider.createConfirmedUser({
-        email: input.email,
-        password: input.password,
-        fullName: input.fullName,
-      });
-      if (!authId) {
-        throw new AppError(
-          "Could not create the authentication account",
-          502,
-          "AUTH_PROVIDER_ERROR"
-        );
+      const invited = await identityProvider.inviteUser({ ...input, redirectTo });
+      if (!invited.ok) {
+        if (invited.reason === "email_taken") {
+          throw new ConflictError("A user with this email address already exists");
+        }
+        throw providerError("Could not create the invitation. Please try again.");
       }
 
-      return authRepository.createProfile({
-        authId,
+      const user = await authRepository.createProfile({
+        authId: invited.identityId,
         email: input.email,
         fullName: input.fullName,
         role: input.role,
       });
+      const setupLink = await identityProvider.createSetupLink(input.email, redirectTo);
+      return { user, emailSent: invited.emailSent, setupLink };
+    },
+
+    /** A fresh setup link for a clinic team member who lost theirs or let it expire. */
+    async getSetupLink(currentProfile: { role: Role }, targetUserId: string, redirectTo: string) {
+      assertCanManageUsers(currentProfile.role);
+
+      const target = await authRepository.findById(targetUserId);
+      if (!target) throw new NotFoundError("Target user not found");
+      if (target.role === "PATIENT") {
+        throw new ForbiddenError(
+          "Setup links are for clinic team members; patients manage their own sign-in."
+        );
+      }
+
+      const setupLink = await identityProvider.createSetupLink(target.email, redirectTo);
+      if (!setupLink) throw providerError("Could not create a setup link. Please try again.");
+      return { setupLink };
+    },
+
+    /** Signs in from a setup link's tokens and returns the account it belongs to. */
+    async startLinkSession(tokens: LinkSessionInput): Promise<UserProfile> {
+      const identity = await identityProvider.startSessionFromLink(tokens);
+      if (!identity) throw new UnauthorizedError(EXPIRED_LINK_MESSAGE);
+      return this.getOrCreateProfile(identity);
+    },
+
+    /**
+     * Sets the first password of an invited user (or a reset). Allowed only in a session that
+     * a setup link started recently, so a borrowed session can't silently take over the account.
+     */
+    async setInitialPassword(profile: UserProfile, input: SetInitialPasswordInput): Promise<void> {
+      const nowSeconds = Date.now() / 1000;
+      const methods = await identityProvider.getSessionSignInMethods();
+      const fromFreshLink = methods.some(
+        (m) =>
+          SETUP_LINK_METHODS.has(m.method) &&
+          nowSeconds - m.at <= SETUP_LINK_SESSION_MAX_AGE_SECONDS
+      );
+      if (!fromFreshLink) throw new ForbiddenError(EXPIRED_LINK_MESSAGE);
+
+      if (!(await identityProvider.setPassword(profile.authId, input.newPassword))) {
+        throw providerError("Could not save your password. Please try again.");
+      }
     },
 
     async updateUser(
@@ -243,21 +308,13 @@ export function createAuthService({ authRepository, identityProvider }: AuthServ
       if (result.reason === "email_taken") {
         throw new ConflictError("This email is already used by another account.");
       }
-      throw new AppError(
-        "Could not start the email change. Please try again.",
-        502,
-        "AUTH_PROVIDER_ERROR"
-      );
+      throw providerError("Could not start the email change. Please try again.");
     },
 
     async changePassword(profile: UserProfile, input: ChangePasswordInput): Promise<void> {
       await this.assertCurrentPassword(profile, input.currentPassword);
       if (!(await identityProvider.setPassword(profile.authId, input.newPassword))) {
-        throw new AppError(
-          "Could not change the password. Please try again.",
-          502,
-          "AUTH_PROVIDER_ERROR"
-        );
+        throw providerError("Could not change the password. Please try again.");
       }
     },
   };

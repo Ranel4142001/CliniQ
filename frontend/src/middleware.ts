@@ -3,7 +3,13 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { getPublicEnv } from "@/config/env";
 import { ROUTES } from "@/constants/routes";
 
-const PUBLIC_PAGES: readonly string[] = [ROUTES.HOME, ROUTES.LOGIN, ROUTES.REGISTER];
+const PUBLIC_PAGES: readonly string[] = [
+  ROUTES.HOME,
+  ROUTES.LOGIN,
+  ROUTES.REGISTER,
+  // Setup links arrive without a session; the page starts one from the link.
+  ROUTES.ACCEPT_INVITE,
+];
 const GUEST_ONLY_PAGES: readonly string[] = [ROUTES.LOGIN, ROUTES.REGISTER];
 
 function redirectTo(request: NextRequest, pathname: string, from?: string) {

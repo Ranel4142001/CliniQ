@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Edit2, Shield, UserCheck, UserX } from "lucide-react";
+import { Edit2, Link2, Shield, UserCheck, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table/DataTable";
@@ -30,6 +30,8 @@ interface UserTableProps {
   };
   onEditRole: (user: UserProfile) => void;
   onToggleActive: (user: UserProfile) => void;
+  /** Clinic team members only: a fresh link to sign in and set a password. */
+  onGetSetupLink: (user: UserProfile) => void;
 }
 
 /** Staff accounts list: a table on larger screens, cards on phones (via DataTable). */
@@ -41,6 +43,7 @@ export function UserTable({
   pagination,
   onEditRole,
   onToggleActive,
+  onGetSetupLink,
 }: UserTableProps) {
   const columns: DataTableColumn<UserRow>[] = [
     {
@@ -85,6 +88,16 @@ export function UserTable({
           >
             <Edit2 className="h-3.5 w-3.5" /> Edit role
           </Button>
+          {u.role !== "PATIENT" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => onGetSetupLink(u)}
+            >
+              <Link2 className="h-3.5 w-3.5" /> Setup link
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"

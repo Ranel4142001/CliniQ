@@ -42,7 +42,13 @@ function setup(
     signIn: vi.fn().mockResolvedValue({ ok: false, reason: "invalid_credentials" }),
     signUp: vi.fn().mockResolvedValue(null),
     signOut: vi.fn().mockResolvedValue(undefined),
-    createConfirmedUser: vi.fn().mockResolvedValue(null),
+    inviteUser: vi
+      .fn()
+      .mockResolvedValue({ ok: true, identityId: "auth-invited", emailSent: true }),
+    createSetupLink: vi.fn().mockResolvedValue("https://auth.example/verify?token=t"),
+    startSessionFromLink: vi.fn().mockResolvedValue(null),
+    getSessionSignInMethods: vi.fn().mockResolvedValue([]),
+    identityExists: vi.fn().mockResolvedValue(true),
     verifyPassword: vi.fn().mockResolvedValue(true),
     requestEmailChange: vi.fn().mockResolvedValue({ ok: true }),
     setPassword: vi.fn().mockResolvedValue(true),
@@ -219,5 +225,112 @@ describe("Account settings (own account, every role)", () => {
       })
     ).rejects.toThrow(ValidationError);
     expect(identityProvider.setPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe("Inviting clinic team members", () => {
+  const admin = { role: "ADMIN" as const };
+  const redirect = "https://app.example/accept-invite";
+  const invite = {
+    fullName: "Dr. Ana Cruz",
+    email: "ana@clinic.example",
+    role: "CLINICIAN" as const,
+  };
+
+  it("creates the profile with the chosen role and returns a copyable setup link", async () => {
+    const { service, authRepository, identityProvider } = setup();
+    const result = await service.inviteUser(admin, invite, redirect);
+
+    expect(identityProvider.inviteUser).toHaveBeenCalledWith({ ...invite, redirectTo: redirect });
+    expect(authRepository.createProfile).toHaveBeenCalledWith({
+      authId: "auth-invited",
+      email: invite.email,
+      fullName: invite.fullName,
+      role: "CLINICIAN",
+    });
+    expect(result.emailSent).toBe(true);
+    expect(result.setupLink).toContain("https://");
+  });
+
+  it("refuses an email that already has an account", async () => {
+    const { service, identityProvider } = setup({
+      repo: { findByEmail: vi.fn().mockResolvedValue(baseProfile) },
+    });
+    await expect(service.inviteUser(admin, invite, redirect)).rejects.toThrow(ConflictError);
+    expect(identityProvider.inviteUser).not.toHaveBeenCalled();
+  });
+
+  it("only lets admins invite", async () => {
+    const { service } = setup();
+    await expect(service.inviteUser({ role: "STAFF" }, invite, redirect)).rejects.toThrow(
+      ForbiddenError
+    );
+  });
+
+  it("does not hand out sign-in links for patient accounts", async () => {
+    const { service } = setup({ repo: { findById: vi.fn().mockResolvedValue(baseProfile) } });
+    await expect(service.getSetupLink(admin, baseProfile.id, redirect)).rejects.toThrow(
+      ForbiddenError
+    );
+  });
+});
+
+describe("Setting the first password from a setup link", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  const staff = { ...baseProfile, role: "STAFF" as const };
+  const input = { newPassword: "NewPass123", confirmPassword: "NewPass123" };
+
+  it("allows it in a session the setup link just started", async () => {
+    const { service, identityProvider } = setup({
+      identity: {
+        getSessionSignInMethods: vi
+          .fn()
+          .mockResolvedValue([{ method: "otp", at: nowSeconds() - 60 }]),
+      },
+    });
+    await service.setInitialPassword(staff, input);
+    expect(identityProvider.setPassword).toHaveBeenCalledWith(staff.authId, "NewPass123");
+  });
+
+  it("refuses it in an ordinary password session (that needs the current password)", async () => {
+    const { service, identityProvider } = setup({
+      identity: {
+        getSessionSignInMethods: vi
+          .fn()
+          .mockResolvedValue([{ method: "password", at: nowSeconds() }]),
+      },
+    });
+    await expect(service.setInitialPassword(staff, input)).rejects.toThrow(ForbiddenError);
+    expect(identityProvider.setPassword).not.toHaveBeenCalled();
+  });
+
+  it("refuses it when the link session is older than two hours", async () => {
+    const { service } = setup({
+      identity: {
+        getSessionSignInMethods: vi
+          .fn()
+          .mockResolvedValue([{ method: "otp", at: nowSeconds() - 3 * 60 * 60 }]),
+      },
+    });
+    await expect(service.setInitialPassword(staff, input)).rejects.toThrow(ForbiddenError);
+  });
+
+  it("rejects an invalid or expired link", async () => {
+    const { service } = setup();
+    await expect(
+      service.startLinkSession({ accessToken: "bad", refreshToken: "bad" })
+    ).rejects.toThrow(UnauthorizedError);
+  });
+});
+
+describe("Deleted accounts", () => {
+  it("never re-creates a profile for an identity that no longer exists", async () => {
+    const { service, authRepository } = setup({
+      identity: { identityExists: vi.fn().mockResolvedValue(false) },
+    });
+    await expect(
+      service.getOrCreateProfile({ id: "auth-deleted", email: "gone@test.local" })
+    ).rejects.toThrow(UnauthorizedError);
+    expect(authRepository.createProfile).not.toHaveBeenCalled();
   });
 });

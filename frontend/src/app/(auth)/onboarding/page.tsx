@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { UserCheck } from "lucide-react";
 import { PatientCredentialForm, useCreatePatient, PatientFormValues } from "@/features/patients";
-import type { CreatePatientInput } from "@backend/contracts";
+import { ROLES, type CreatePatientInput } from "@backend/contracts";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { ROUTES } from "@/constants/routes";
@@ -17,12 +17,12 @@ export default function OnboardingPage() {
   const queryClient = useQueryClient();
   const createPatientMutation = useCreatePatient();
 
+  // The credential form is patient intake only: clinic team members, and patients who
+  // already have a record, go straight to the app.
+  const isExempt = Boolean(user && (user.role !== ROLES.PATIENT || user.patient));
   useEffect(() => {
-    // If the user already has a linked patient record, they don't need onboarding
-    if (user?.patient) {
-      router.replace(ROUTES.DASHBOARD);
-    }
-  }, [user, router]);
+    if (isExempt) router.replace(ROUTES.DASHBOARD);
+  }, [isExempt, router]);
 
   const handleSubmit = async (formData: PatientFormValues) => {
     await createPatientMutation.mutateAsync(formData as unknown as CreatePatientInput);
@@ -33,7 +33,7 @@ export default function OnboardingPage() {
     router.refresh();
   };
 
-  if (isLoading) {
+  if (isLoading || isExempt) {
     return (
       <div className="py-12">
         <LoadingState message="Checking account status..." />

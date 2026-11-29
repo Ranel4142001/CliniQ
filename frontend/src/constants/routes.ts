@@ -3,6 +3,8 @@ export const ROUTES = {
   LOGIN: "/login",
   REGISTER: "/register",
   ONBOARDING: "/onboarding",
+  /** Create-password page that emailed setup links open; must match SETUP_LINK_PATH in the contract. */
+  ACCEPT_INVITE: "/accept-invite",
   DASHBOARD: "/dashboard",
   PATIENTS: "/patients",
   PATIENT_DETAILS: (id: string) => `/patients/${id}`,

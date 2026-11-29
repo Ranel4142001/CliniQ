@@ -23,12 +23,30 @@ export interface IdentityProviderPort {
     fullName: string;
   }): Promise<{ identity: AuthIdentity; hasSession: boolean } | null>;
   signOut(): Promise<void>;
-  /** Creates a pre-confirmed account (admin action). Returns the new identity id, or null on failure. */
-  createConfirmedUser(input: {
+  /**
+   * Invites a user by email (admin action): creates the identity without a password and
+   * emails a link to set one. When the email cannot be sent the identity is still created
+   * (`emailSent: false`), so the admin can share a setup link instead.
+   */
+  inviteUser(input: {
     email: string;
-    password: string;
     fullName: string;
-  }): Promise<string | null>;
+    redirectTo: string;
+  }): Promise<
+    | { ok: true; identityId: string; emailSent: boolean }
+    | { ok: false; reason: "email_taken" | "failed" }
+  >;
+  /** A one-time link that signs the user in so they can set a password. Null on failure. */
+  createSetupLink(email: string, redirectTo: string): Promise<string | null>;
+  /** Starts a session from the tokens a setup link delivers. Null when they are invalid. */
+  startSessionFromLink(tokens: {
+    accessToken: string;
+    refreshToken: string;
+  }): Promise<AuthIdentity | null>;
+  /** How the current session was signed in (e.g. "password", "invite", "recovery") and when. */
+  getSessionSignInMethods(): Promise<Array<{ method: string; at: number }>>;
+  /** Whether the identity still exists at the provider (it may have been deleted). */
+  identityExists(identityId: string): Promise<boolean>;
   /** Checks a password without starting or changing any session. */
   verifyPassword(email: string, password: string): Promise<boolean>;
   /**

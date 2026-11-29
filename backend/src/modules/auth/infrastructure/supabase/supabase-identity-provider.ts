@@ -16,6 +16,15 @@ function toIdentity(user: User): AuthIdentity {
   };
 }
 
+function isEmailTaken(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === "email_exists" ||
+    error.code === "user_already_exists" ||
+    /already (been )?registered|already exists/i.test(error.message ?? "")
+  );
+}
+
 /** Supabase Auth implementation of the identity provider port. Sessions live in request cookies. */
 export const supabaseIdentityProvider: IdentityProviderPort = {
   async getSessionIdentity() {
@@ -51,14 +60,60 @@ export const supabaseIdentityProvider: IdentityProviderPort = {
     await createClient().auth.signOut();
   },
 
-  async createConfirmedUser({ email, password, fullName }) {
-    const { data, error } = await createAdminClient().auth.admin.createUser({
+  async inviteUser({ email, fullName, redirectTo }) {
+    const admin = createAdminClient();
+    const data = { full_name: fullName };
+    const invited = await admin.auth.admin.inviteUserByEmail(email, { data, redirectTo });
+    if (!invited.error && invited.data.user) {
+      return { ok: true, identityId: invited.data.user.id, emailSent: true };
+    }
+    if (isEmailTaken(invited.error)) return { ok: false, reason: "email_taken" };
+
+    // The email could not be sent (e.g. the provider's sending limits). Create the invite
+    // without an email; the admin shares the setup link instead.
+    const generated = await admin.auth.admin.generateLink({
+      type: "invite",
       email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: fullName },
+      options: { data, redirectTo },
     });
-    return error || !data.user ? null : data.user.id;
+    if (!generated.error && generated.data.user) {
+      return { ok: true, identityId: generated.data.user.id, emailSent: false };
+    }
+    return { ok: false, reason: isEmailTaken(generated.error) ? "email_taken" : "failed" };
+  },
+
+  async createSetupLink(email, redirectTo) {
+    const { data, error } = await createAdminClient().auth.admin.generateLink({
+      type: "recovery",
+      email,
+      options: { redirectTo },
+    });
+    return error ? null : (data.properties?.action_link ?? null);
+  },
+
+  async startSessionFromLink({ accessToken, refreshToken }) {
+    // setSession validates the access token with the provider before storing the cookies.
+    const { data, error } = await createClient().auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    return error || !data.user ? null : toIdentity(data.user);
+  },
+
+  async getSessionSignInMethods() {
+    const { data } = await createClient().auth.getClaims();
+    const amr: unknown = data?.claims.amr;
+    if (!Array.isArray(amr)) return [];
+    return amr
+      .filter((entry): entry is { method: string; timestamp: number } =>
+        Boolean(entry && typeof entry.method === "string" && typeof entry.timestamp === "number")
+      )
+      .map(({ method, timestamp }) => ({ method, at: timestamp }));
+  },
+
+  async identityExists(identityId) {
+    const { data, error } = await createAdminClient().auth.admin.getUserById(identityId);
+    return !error && Boolean(data.user);
   },
 
   async verifyPassword(email, password) {

@@ -32,16 +32,40 @@ export const registerSchema = z
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 
-export const createUserSchema = z.object({
-  fullName: z.string().trim().min(2, "Full name must be at least 2 characters"),
+/** The app page that emailed setup links open, to create a password. */
+export const SETUP_LINK_PATH = "/accept-invite";
+
+/** Clinic team members are invited by an admin; patients register themselves. */
+export const INVITABLE_ROLES = [ROLES.CLINICIAN, ROLES.STAFF, ROLES.ADMIN] as const;
+
+export const inviteUserSchema = z.object({
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100),
   email: emailSchema,
-  password: passwordSchema,
-  role: z.enum([ROLES.ADMIN, ROLES.CLINICIAN, ROLES.STAFF], {
-    error: "Role must be ADMIN, CLINICIAN, or STAFF",
-  }),
+  role: z.enum(INVITABLE_ROLES, { error: "Role must be CLINICIAN, STAFF, or ADMIN" }),
 });
 
-export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type InviteUserInput = z.infer<typeof inviteUserSchema>;
+
+/** Tokens a setup link delivers to the browser (in the URL fragment). */
+export const linkSessionSchema = z.object({
+  accessToken: z.string().min(1).max(8192),
+  refreshToken: z.string().min(1).max(1024),
+});
+
+export type LinkSessionInput = z.infer<typeof linkSessionSchema>;
+
+/** First password for an invited user (or a reset), set from a fresh setup-link session. */
+export const setInitialPasswordSchema = z
+  .object({
+    newPassword: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export type SetInitialPasswordInput = z.infer<typeof setInitialPasswordSchema>;
 
 export const updateUserSchema = z.object({
   role: z.enum([ROLES.ADMIN, ROLES.CLINICIAN, ROLES.STAFF, ROLES.PATIENT]).optional(),

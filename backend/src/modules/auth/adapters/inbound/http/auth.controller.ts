@@ -3,9 +3,12 @@ import { requireAuth } from "@backend/modules/auth/adapters/inbound/http/require
 import {
   changeEmailSchema,
   changePasswordSchema,
-  createUserSchema,
+  inviteUserSchema,
+  linkSessionSchema,
   loginSchema,
   registerSchema,
+  setInitialPasswordSchema,
+  SETUP_LINK_PATH,
   updateOwnProfileSchema,
   updateUserSchema,
 } from "@backend/modules/auth/application/dto/auth.schema";
@@ -15,12 +18,19 @@ import { getBodyEmail, rateLimit } from "@backend/shared/adapters/http/rate-limi
 import { getIdParam } from "@backend/shared/adapters/http/route-params";
 import { paginationSchema } from "@backend/shared/application/pagination";
 import { ROLES } from "@backend/shared/domain/roles";
+import { getEnv } from "@backend/shared/infrastructure/config/env";
 import { Role } from "@prisma/client";
 import { z } from "zod";
 
 const roleFilterSchema = z.nativeEnum(Role).optional();
 
 export const authController = new Hono();
+
+/** Where emailed setup links land: the frontend's create-password page. */
+function setupLinkRedirect(req: Request): string {
+  const origin = getEnv().APP_URL ?? req.headers.get("origin") ?? new URL(req.url).origin;
+  return `${origin.replace(/\/+$/, "")}${SETUP_LINK_PATH}`;
+}
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 const ONE_HOUR = 60 * 60 * 1000;
@@ -39,6 +49,11 @@ const loginLimit = rateLimit({
 });
 const registerLimit = rateLimit({ name: "register", windowMs: ONE_HOUR, maxPerAddress: 50 });
 // Email and password changes re-check the current password, so they are guessable too.
+const linkSessionLimit = rateLimit({
+  name: "link-session",
+  windowMs: FIFTEEN_MINUTES,
+  maxPerAddress: 50,
+});
 const passwordCheckLimit = rateLimit({
   name: "password-check",
   windowMs: FIFTEEN_MINUTES,
@@ -144,15 +159,43 @@ authController.get(
   })
 );
 
+// Clinic team members are invited (email + copyable setup link); patients register themselves.
 authController.post(
-  "/api/users",
+  "/api/users/invite",
   withApiHandler(async (req: Request) => {
     const currentProfile = await requireAuth([ROLES.ADMIN]);
-    const body = await req.json();
-    const input = createUserSchema.parse(body);
+    const input = inviteUserSchema.parse(await req.json());
+    return { data: await authService.inviteUser(currentProfile, input, setupLinkRedirect(req)) };
+  })
+);
 
-    const newUser = await authService.createUser(currentProfile, input);
-    return { data: newUser };
+authController.post(
+  "/api/users/:id/setup-link",
+  withApiHandler(async (req: Request, context) => {
+    const currentProfile = await requireAuth([ROLES.ADMIN]);
+    const id = getIdParam(context);
+    return { data: await authService.getSetupLink(currentProfile, id, setupLinkRedirect(req)) };
+  })
+);
+
+// The create-password page: start a session from the link's tokens, then set the password.
+authController.post(
+  "/api/auth/link-session",
+  linkSessionLimit,
+  withApiHandler(async (req: Request) => {
+    const input = linkSessionSchema.parse(await req.json());
+    return { data: await authService.startLinkSession(input) };
+  })
+);
+
+authController.post(
+  "/api/me/password/setup",
+  passwordCheckLimit,
+  withApiHandler(async (req: Request) => {
+    const profile = await requireAuth();
+    const input = setInitialPasswordSchema.parse(await req.json());
+    await authService.setInitialPassword(profile, input);
+    return { data: { success: true } };
   })
 );
 
