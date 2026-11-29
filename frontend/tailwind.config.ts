@@ -64,6 +64,25 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        /* Welcome pop-up: a soft spring in, a quick fade out. Transform + opacity only. */
+        "welcome-in": {
+          "0%": { opacity: "0", transform: "translateY(12px) scale(0.92)" },
+          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
+        "welcome-out": {
+          "0%": { opacity: "1", transform: "scale(1)" },
+          "100%": { opacity: "0", transform: "scale(0.96)" },
+        },
+        "welcome-fade-in": { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        "welcome-fade-out": { "0%": { opacity: "1" }, "100%": { opacity: "0" } },
+        "welcome-check": {
+          "0%": { opacity: "0", transform: "scale(0.4) rotate(-12deg)" },
+          "100%": { opacity: "1", transform: "scale(1) rotate(0)" },
+        },
+        "welcome-ring": {
+          "0%": { opacity: "0.9", transform: "scale(0.8)" },
+          "100%": { opacity: "0", transform: "scale(1.6)" },
+        },
         "accordion-down": {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
@@ -76,6 +95,12 @@ const config: Config = {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "welcome-in": "welcome-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both",
+        "welcome-out": "welcome-out 260ms cubic-bezier(0.4, 0, 1, 1) both",
+        "welcome-fade-in": "welcome-fade-in 400ms ease-out both",
+        "welcome-fade-out": "welcome-fade-out 260ms ease-in both",
+        "welcome-check": "welcome-check 420ms cubic-bezier(0.34, 1.56, 0.64, 1) 180ms both",
+        "welcome-ring": "welcome-ring 900ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both",
       },
     },
   },

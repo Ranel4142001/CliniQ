@@ -4,6 +4,7 @@ import React, { ReactNode, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/layout/AppShell";
+import { WelcomePopup } from "@/components/feedback/WelcomePopup";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { notify } from "@/lib/notify";
@@ -75,6 +76,7 @@ export function AppShellClient({ children }: { children: ReactNode }) {
       navBadges={{ [ROUTES.MESSAGES]: unreadMessages }}
     >
       {children}
+      <WelcomePopup />
     </AppShell>
   );
 }

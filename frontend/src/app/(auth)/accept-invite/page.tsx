@@ -13,6 +13,7 @@ import { PasswordInput } from "@/components/form/PasswordInput";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { apiClient } from "@/lib/api-client";
 import { notify } from "@/lib/notify";
+import { queueWelcome } from "@/lib/welcome";
 import { ROUTES } from "@/constants/routes";
 import { QUERY_KEYS } from "@/constants/query-keys";
 import {
@@ -79,7 +80,10 @@ export default function AcceptInvitePage() {
         queryClient.setQueryData(QUERY_KEYS.CURRENT_USER, profile);
         // An email-confirmation link from registration: the password already exists.
         if (type === "signup") {
-          notify.success("Your email is confirmed. Welcome to ClinicBase!");
+          queueWelcome({
+            title: `Welcome to ClinicBase, ${profile.fullName}!`,
+            subtitle: "Your email is confirmed.",
+          });
           router.replace(ROUTES.DASHBOARD);
           return;
         }
@@ -93,7 +97,10 @@ export default function AcceptInvitePage() {
   const onSubmit = async (values: SetInitialPasswordInput) => {
     try {
       await apiClient.post("/api/me/password/setup", values);
-      notify.success("Your password is set. Welcome to ClinicBase!");
+      queueWelcome({
+        title: `Welcome to ClinicBase, ${stage.kind === "ready" ? stage.fullName : ""}!`,
+        subtitle: "Your password is set. You're all signed in.",
+      });
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.CURRENT_USER });
       router.replace(ROUTES.DASHBOARD);
     } catch (err: unknown) {

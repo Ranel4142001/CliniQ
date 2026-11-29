@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { notify } from "@/lib/notify";
 import { apiClient } from "@/lib/api-client";
 import { ROUTES } from "@/constants/routes";
-import { loginSchema, type LoginInput } from "@backend/contracts";
+import { loginSchema, type LoginInput, type UserProfile } from "@backend/contracts";
+import { queueWelcome } from "@/lib/welcome";
 
 /** Only allow same-origin relative paths to prevent open redirects. */
 function getSafeRedirectPath(value: string | null): string {
@@ -31,8 +32,11 @@ function LoginForm() {
 
   const onSubmit = async (values: LoginInput) => {
     try {
-      await apiClient.post("/api/auth/login", values);
-      notify.success("Welcome back!");
+      const { data: profile } = await apiClient.post<UserProfile>("/api/auth/login", values);
+      queueWelcome({
+        title: `Welcome back, ${profile.fullName}!`,
+        subtitle: "You're signed in to ClinicBase.",
+      });
       router.push(getSafeRedirectPath(searchParams.get("redirectTo")));
       router.refresh();
     } catch (err: unknown) {
